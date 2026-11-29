@@ -109,13 +109,18 @@ export const whoAmI = () => send("/auth/me");
 
 /* ---------- private trading (credentials stay on the backend) ---------- */
 
-export const getTradingDashboard = (year, signal) =>
-  send(`/trading/dashboard?year=${year}`, { signal });
-export const syncTrading = (year, signal) =>
-  send(`/trading/sync?year=${year}`, { method: "POST", signal });
-export const connectTrading = () => send("/trading/connect", { method: "POST" });
-export const disconnectTrading = () => send("/trading/connection", { method: "DELETE" });
-export const getTradingHistory = (year, signal) => send(`/trading/history?year=${year}`, { signal });
+// `broker` is "all", "zerodha" or "dhan"; connect/disconnect take a single broker.
+const tradingQuery = (params) => new URLSearchParams(params).toString();
+export const getTradingDashboard = (year, broker, signal) =>
+  send(`/trading/dashboard?${tradingQuery({ year, broker })}`, { signal });
+export const syncTrading = (year, broker, signal) =>
+  send(`/trading/sync?${tradingQuery({ year, broker })}`, { method: "POST", signal });
+export const connectTrading = (broker) => send(`/trading/connect?${tradingQuery({ broker })}`, { method: "POST" });
+export const disconnectTrading = (broker) => send(`/trading/connection?${tradingQuery({ broker })}`, { method: "DELETE" });
+export const getTradingHistory = (year, broker, signal) =>
+  send(`/trading/history?${tradingQuery({ year, broker })}`, { signal });
+export const getTradingInsights = (year, broker, signal) =>
+  send(`/trading/insights?${tradingQuery({ year, broker })}`, { signal });
 export const getTradePage = (params, signal) => send(`/trading/trades?${new URLSearchParams(params)}`, { signal });
 export function previewTradingImport(file) {
   const formData = new FormData();

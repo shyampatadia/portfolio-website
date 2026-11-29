@@ -43,6 +43,15 @@ class Settings(BaseSettings):
     TRADING_ADMIN_URL: str = "https://shyampatadia.github.io/portfolio-website/admin/index.html"
     TRADING_CRON_SECRET: Optional[str] = None
 
+    # Private, server-side Dhan integration (API key + consent login). The
+    # redirect URL is registered in Dhan's app settings, not sent from here.
+    DHAN_CLIENT_ID: Optional[str] = None
+    DHAN_API_KEY: Optional[str] = None
+    DHAN_API_SECRET: Optional[str] = None
+    # First date (YYYY-MM-DD) to backfill Dhan trades and ledger from.
+    # Defaults to 1 January of the previous year.
+    DHAN_HISTORY_START: Optional[str] = None
+
     # CORS
     ALLOWED_ORIGINS: list = [
         "http://localhost:8000",

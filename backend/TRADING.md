@@ -1,9 +1,14 @@
 # Private trading dashboard
 
-The admin's **Trading** screen reads Zerodha through Kite Connect. Kite MCP is
-Zerodha's AI-assistant bridge built on these same APIs; this dashboard calls the
-APIs directly and does not require an AI model or MCP connection to fetch data.
-No account information, real trade fixtures, or credentials belong in Git.
+The admin's **Trading** screen reads Zerodha through Kite Connect and Dhan
+through DhanHQ v2. Kite MCP is Zerodha's AI-assistant bridge built on the same
+APIs; this dashboard calls the APIs directly and does not require an AI model or
+MCP connection to fetch data. No account information, real trade fixtures, or
+credentials belong in Git.
+
+The screen has three views: **All accounts** (totals across both brokers, with a
+by-account breakdown), **Zerodha**, and **Dhan**. Each broker connects, expires,
+and refreshes on its own; one broker failing never hides the other's data.
 
 ## 1. Prepare private storage
 
@@ -21,6 +26,17 @@ It adds private import/ledger tables, date-aware fill identifiers, and the
 service-role-only `import_trading_report` function. Re-running this migration
 preserves records. The function commits one report and all its rows together;
 conflicting fills roll the transaction back, and repeated reports add nothing.
+
+For Dhan and the combined view, also run `migrations/20261129_multi_broker.sql`.
+It adds a `broker` column to every trading table (existing rows become
+`zerodha`), makes it part of each key, and updates the import function. Re-running
+it preserves records. Deploy the matching backend straight after: the previous
+backend's upserts name conflict keys that no longer exist.
+
+Then run `migrations/20261130_dhan_charges.sql`. It adds the `charges` and
+`charges_detail` columns that hold Dhan's per-fill charges, clears the Dhan fills
+and resets Dhan's sync markers so the next sync reads the history again. Zerodha
+data is untouched. The backend reads these columns, so run it before deploying.
 
 ## 2. Configure Zerodha
 
@@ -59,11 +75,50 @@ For local testing, configure a Kite app redirect to
 `http://127.0.0.1:8000/api/trading/callback` and set `TRADING_ADMIN_URL` to
 `http://127.0.0.1:4173/admin/index.html` in the local environment.
 
+## 2b. Configure Dhan
+
+On <https://web.dhan.co/>, open **Profile → Trading APIs → Generate Access
+Token / API Key**, switch to **API Key**, and register this redirect URL
+(use `http://127.0.0.1:8000/api/trading/dhan/callback` for local testing).
+Leave the postback URL blank; the dashboard never places orders. The key and
+secret are valid for 12 months.
+
+```text
+https://portfolio-website-nine-red-56.vercel.app/api/trading/dhan/callback
+```
+
+```dotenv
+DHAN_CLIENT_ID=<your Dhan client ID>
+DHAN_API_KEY=<your API key>
+DHAN_API_SECRET=<your API secret>
+# Optional: first date to backfill trades and ledger from. Default: 1 Jan of last year.
+DHAN_HISTORY_START=2025-01-01
+```
+
+**Connect Dhan** asks Dhan for a consent session, sends you to Dhan's own login
+page, and Dhan redirects back with a one-time `tokenId`. The backend exchanges
+it for an access token, refuses any login whose client ID is not
+`DHAN_CLIENT_ID`, and stores the token encrypted with `TRADING_ENCRYPTION_KEY`.
+Dhan's redirect carries no state parameter, so the callback is single-use
+through the pending login it clears, and owner-only through that client-ID check.
+
+Dhan tokens last 24 hours. Unlike Kite, Dhan serves dated trade history and the
+funds ledger, so no report import is needed: the first sync backfills history in
+90-day windows, and later syncs re-read the last few days about once an hour.
+Only read endpoints are called (`/holdings`, `/positions`, `/fundlimit`,
+`/trades`, `/trades/{from}/{to}/{page}`, `/ledger`). Dhan requires a static IP
+only for order APIs, which this dashboard does not use.
+
+Ledger categories (deposit, withdrawal, F&O settlement) come from Dhan's
+narration text. Check the **Funds & ledger** view after the first sync; anything
+unrecognized appears as **Other** and is excluded from the trading result.
+
 ## 3. Deploy and connect
 
 Run `uv sync` and `uv run pytest` from `backend/`, and `npm run build` from
 the repository root. Deploy the backend and frontend through their normal
-pipelines. Sign into the admin, choose **Trading**, and click **Connect Kite**.
+pipelines. Sign into the admin, choose **Trading**, and click **Connect Kite**
+or **Connect Dhan**.
 Complete the password/2FA steps only on Zerodha's login page. The callback
 exchanges its single-use request token on the backend, stores the access token
 encrypted in Supabase, and redirects to the dashboard. The dashboard starts
@@ -80,8 +135,8 @@ admin entry point does not load Clarity or portfolio visitor analytics.
 While Trading is visible it checks every 60 seconds; syncs within 55 seconds
 reuse the saved snapshot. The last successful snapshot time is always shown.
 Returning to the tab triggers another check. Kite tokens expire at 6 AM IST
-the next day, or sooner if revoked. Click **Reconnect Kite** each trading day.
-There is no automated password/TOTP login.
+the next day, or sooner if revoked. Dhan tokens last 24 hours. Reconnect each
+broker on days you want fresh data. There is no automated password/TOTP login.
 
 To capture fills while the dashboard is closed, configure a trusted scheduler
 (for example n8n or a server cron) to call:

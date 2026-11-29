@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 
 
 class Holding(BaseModel):
+    broker: str = "zerodha"
     symbol: str
     exchange: str
     quantity: int
@@ -15,6 +16,7 @@ class Holding(BaseModel):
 
 
 class Position(BaseModel):
+    broker: str = "zerodha"
     symbol: str
     exchange: str
     product: str
@@ -33,6 +35,10 @@ class Trade(BaseModel):
     traded_at: str
     segment: str = "UNKNOWN"
     source: str = "kite"
+    broker: str = "zerodha"
+    # Itemized by Dhan's trade history; Kite and Console fills leave these empty.
+    charges: Optional[float] = None
+    charges_detail: Optional[dict[str, float]] = None
 
 
 class Totals(BaseModel):
@@ -56,8 +62,22 @@ class TradingDay(BaseModel):
     captured_at: Optional[str] = None
 
 
+class BrokerStatus(BaseModel):
+    broker: str
+    label: str
+    configured: bool
+    connected: bool = False
+    needs_reconnect: bool = False
+    synced_at: Optional[str] = None
+    session_expires_at: Optional[str] = None
+    history_synced_at: Optional[str] = None
+
+
 class TradingDashboard(BaseModel):
     configured: bool
+    broker: str = "all"
+    brokers: list[BrokerStatus] = Field(default_factory=list)
+    sync_errors: dict[str, str] = Field(default_factory=dict)
     connected: bool = False
     needs_reconnect: bool = False
     synced_at: Optional[str] = None
@@ -78,6 +98,7 @@ class TradePage(BaseModel):
 
 
 class LedgerEntry(BaseModel):
+    broker: str = "zerodha"
     entry_id: str
     posting_date: str
     particulars: str
@@ -95,13 +116,61 @@ class PerformanceDay(BaseModel):
     gross_pnl: Optional[float] = None
     net_settlement: Optional[float] = None
     costs_and_adjustments: Optional[float] = None
+    charges: Optional[float] = None
     cumulative_gross: Optional[float] = None
     cumulative_net: Optional[float] = None
     ledger_balance: Optional[float] = None
 
 
+class BrokerSummary(BaseModel):
+    broker: str
+    label: str
+    fills: int = 0
+    gross_pnl: Optional[float] = None
+    net_settlements: Optional[float] = None
+    costs_and_adjustments: Optional[float] = None
+    charges_paid: Optional[float] = None
+    deposits: Optional[float] = None
+    withdrawals: Optional[float] = None
+    net_funding: Optional[float] = None
+    closing_balance: Optional[float] = None
+    ledger_as_of: Optional[str] = None
+
+
+class RoundTrip(BaseModel):
+    """One flat-to-flat cycle in a single contract on a single day."""
+    broker: str
+    exchange: str
+    symbol: str
+    day: str
+    opened_at: str  # IST, ISO 8601
+    closed_at: str
+    hold_seconds: int
+    direction: Literal["long", "short"]
+    quantity: int  # bought, which equals sold
+    max_position: int
+    entry_price: float
+    exit_price: float
+    fills: int
+    orders: int
+    gross: float
+    # Dhan itemizes charges per fill. Zerodha's are its daily statement gap, shared
+    # across that day's orders, so they are an estimate.
+    charges: Optional[float] = None
+    charges_estimated: bool = False
+    net: Optional[float] = None
+
+
+class InsightsDashboard(BaseModel):
+    year: int
+    broker: str = "all"
+    trips: list[RoundTrip] = Field(default_factory=list)
+    unclosed: int = 0  # contract-days that did not end flat, left out of the trips
+
+
 class HistoryDashboard(BaseModel):
     year: int
+    broker: str = "all"
     available_years: list[int]
     date_from: Optional[str] = None
     date_to: Optional[str] = None
@@ -111,6 +180,10 @@ class HistoryDashboard(BaseModel):
     incomplete_days: int = 0
     net_settlements: Optional[float] = None
     costs_and_adjustments: Optional[float] = None
+    # Itemized charges, summed over fills that carry them (Dhan only).
+    charges_paid: Optional[float] = None
+    charges_breakdown: dict[str, float] = Field(default_factory=dict)
+    charged_fills: int = 0
     deposits: Optional[float] = None
     withdrawals: Optional[float] = None
     net_funding: Optional[float] = None
@@ -127,3 +200,4 @@ class HistoryDashboard(BaseModel):
     instruments: list[dict] = Field(default_factory=list)
     ledger: list[LedgerEntry] = Field(default_factory=list)
     imports: list[dict] = Field(default_factory=list)
+    by_broker: list[BrokerSummary] = Field(default_factory=list)

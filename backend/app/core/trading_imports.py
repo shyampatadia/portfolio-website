@@ -170,8 +170,9 @@ def preview(report):
 
 def import_report(owner, report):
     try:
+        # Console reports come from Zerodha; Dhan history arrives through its API.
         response = trading.supabase_admin.rpc("import_trading_report", {
-            "p_owner": owner, "p_report": report,
+            "p_owner": owner, "p_report": {**report, "broker": "zerodha"},
         }).execute()
     except APIError as exc:
         if "conflicts with an existing trade" in str(exc):
