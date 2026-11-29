@@ -1,7 +1,11 @@
-"""Private Kite reads and service-role persistence. No order-writing methods."""
+"""Shared private trading storage plus Kite (Zerodha) reads. No order-writing methods.
+
+Dhan reads live in trading_dhan.py and reuse the storage helpers here.
+"""
 import asyncio
 import hashlib
 import secrets
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from urllib.parse import urlencode
@@ -14,41 +18,142 @@ from postgrest.exceptions import APIError
 
 from app.core.config import settings
 from app.core.supabase import supabase_admin
-from app.schemas.trading import Holding, Position, Totals, Trade, TradingDashboard, TradingDay
+from app.schemas.trading import (BrokerStatus, Holding, Position, Totals, Trade,
+                                 TradingDashboard, TradingDay)
 
 IST = timezone(timedelta(hours=5, minutes=30))
 KITE_ROOT = "https://api.kite.trade"
+BROKERS = {"zerodha": "Zerodha", "dhan": "Dhan"}
+TRADE_KEY = "owner_email,broker,exchange,trade_date,trade_id"
 
 
 def configured():
+    """Kite is configured. Kept under this name for existing callers."""
     return all((settings.KITE_API_KEY, settings.KITE_API_SECRET,
                 settings.KITE_REDIRECT_URL, settings.TRADING_ENCRYPTION_KEY))
+
+
+def dhan_configured():
+    return all((settings.DHAN_CLIENT_ID, settings.DHAN_API_KEY,
+                settings.DHAN_API_SECRET, settings.TRADING_ENCRYPTION_KEY))
+
+
+def broker_configured(broker):
+    return configured() if broker == "zerodha" else dhan_configured()
+
+
+def view_brokers(view):
+    return list(BROKERS) if view == "all" else [view]
+
+
+def cipher():
+    try:
+        return Fernet(settings.TRADING_ENCRYPTION_KEY.encode())
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(503, "The trading encryption key needs to be configured on the server.")
 
 
 def require_config():
     if not configured():
         raise HTTPException(503, "Trading connection setup is incomplete. Follow backend/TRADING.md.")
-    try:
-        return Fernet(settings.TRADING_ENCRYPTION_KEY.encode())
-    except (ValueError, TypeError):
-        raise HTTPException(503, "The trading encryption key needs to be configured on the server.")
+    return cipher()
 
 
 def execute(query):
     try:
         return query.execute().data or []
     except (APIError, httpx.HTTPError):
-        raise HTTPException(503, "Trading storage is unavailable. Check the migration and server configuration.")
+        raise HTTPException(503, "Trading storage is unavailable. Check the migrations and server configuration.")
 
 
-def connection(owner):
+def scoped(query, view):
+    """Limit a query to one broker; the combined view reads every broker."""
+    return query if view == "all" else query.eq("broker", view)
+
+
+def connection(owner, broker="zerodha"):
     rows = execute(supabase_admin.table("trading_connections").select("*")
-                   .eq("owner_email", owner).limit(1))
+                   .eq("owner_email", owner).eq("broker", broker).limit(1))
     return rows[0] if rows else None
 
 
-def update_connection(owner, values):
-    execute(supabase_admin.table("trading_connections").update(values).eq("owner_email", owner))
+def connections(owner):
+    rows = execute(supabase_admin.table("trading_connections").select("*").eq("owner_email", owner))
+    return {r["broker"]: r for r in rows}
+
+
+def update_connection(owner, values, broker="zerodha"):
+    execute(supabase_admin.table("trading_connections").update(values)
+            .eq("owner_email", owner).eq("broker", broker))
+
+
+def parse_time(value):
+    if not value:
+        return None
+    parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def session_expired(row, now=None):
+    expires = parse_time(row.get("token_expires_at")) if row else None
+    return bool(expires and expires <= (now or datetime.now(timezone.utc)))
+
+
+def recently_synced(row, now):
+    last = parse_time(row.get("synced_at"))
+    return bool(last and now - last < timedelta(seconds=55))
+
+
+def broker_status(broker, row):
+    status = BrokerStatus(broker=broker, label=BROKERS[broker], configured=broker_configured(broker))
+    if not row:
+        return status
+    expired = session_expired(row)
+    status.needs_reconnect = bool(row.get("needs_reconnect")) or (expired and bool(row.get("access_token_encrypted")))
+    status.connected = bool(row.get("access_token_encrypted")) and not status.needs_reconnect
+    status.synced_at = row.get("synced_at")
+    status.session_expires_at = row.get("token_expires_at")
+    status.history_synced_at = row.get("history_synced_at")
+    return status
+
+
+def unconfigured_statuses():
+    return [BrokerStatus(broker=b, label=label, configured=broker_configured(b)) for b, label in BROKERS.items()]
+
+
+def money(value):
+    return float(Decimal(str(value or 0)).quantize(Decimal("0.01")))
+
+
+def save_trades(owner, trades):
+    """Upsert normalized fills. Duplicate keys in one payload would abort the batch.
+
+    A fill without itemized charges leaves the charge columns out entirely, so a
+    trade-book copy of a fill never erases charges saved from trade history.
+    """
+    unique = {}
+    for t in trades:
+        row = {"owner_email": owner, **t.model_dump(exclude=None if t.charges is not None else {"charges", "charges_detail"})}
+        day = datetime.fromisoformat(row["traded_at"]).astimezone(IST).date().isoformat()
+        key = (row["broker"], row["exchange"], day, row["trade_id"])
+        if "charges" not in row and "charges" in unique.get(key, {}):
+            continue
+        unique[key] = row
+    groups = defaultdict(list)
+    for row in unique.values():
+        groups["charges" in row].append(row)  # PostgREST needs the same keys in a batch
+    for rows in groups.values():
+        for start in range(0, len(rows), 500):
+            execute(supabase_admin.table("trading_trades").upsert(rows[start:start + 500], on_conflict=TRADE_KEY))
+
+
+def save_snapshot(owner, broker, now, holdings, positions, totals):
+    execute(supabase_admin.table("trading_days").upsert({
+        "owner_email": owner, "broker": broker, "date": now.astimezone(IST).date().isoformat(),
+        "captured_at": now.isoformat(), "totals": totals.model_dump(),
+        "holdings": [h.model_dump() for h in holdings],
+        "positions": [p.model_dump() for p in positions],
+    }, on_conflict="owner_email,broker,date"))
 
 
 async def kite_request(client, path, token=None, data=None):
@@ -76,10 +181,10 @@ def begin_login(owner):
     nonce = secrets.token_urlsafe(32)
     expires = datetime.now(timezone.utc) + timedelta(minutes=10)
     execute(supabase_admin.table("trading_connections").upsert({
-        "owner_email": owner,
+        "owner_email": owner, "broker": "zerodha",
         "login_nonce_hash": hashlib.sha256(nonce.encode()).hexdigest(),
         "login_expires_at": expires.isoformat(),
-    }, on_conflict="owner_email"))
+    }, on_conflict="owner_email,broker"))
     state = jwt.encode({"sub": owner, "nonce": nonce, "exp": expires},
                        settings.SECRET_KEY + ":kite-state", algorithm="HS256")
     params = urlencode({"v": "3", "api_key": settings.KITE_API_KEY,
@@ -88,7 +193,7 @@ def begin_login(owner):
 
 
 async def finish_login(request_token, state):
-    cipher = require_config()
+    fernet = require_config()
     try:
         payload = jwt.decode(state, settings.SECRET_KEY + ":kite-state", algorithms=["HS256"])
         owner, nonce = payload["sub"], payload["nonce"]
@@ -100,7 +205,7 @@ async def finish_login(request_token, state):
     # Compare-and-clear makes the callback single-use across server instances.
     used = execute(supabase_admin.table("trading_connections")
                    .update({"login_nonce_hash": None, "login_expires_at": None})
-                   .eq("owner_email", owner)
+                   .eq("owner_email", owner).eq("broker", "zerodha")
                    .eq("login_nonce_hash", hashlib.sha256(nonce.encode()).hexdigest()))
     if not used:
         raise HTTPException(400, "This connection link was already used. Start again from Trading.")
@@ -112,13 +217,9 @@ async def finish_login(request_token, state):
             "api_key": settings.KITE_API_KEY, "request_token": request_token, "checksum": checksum,
         })
     update_connection(owner, {
-        "access_token_encrypted": cipher.encrypt(session["access_token"].encode()).decode(),
+        "access_token_encrypted": fernet.encrypt(session["access_token"].encode()).decode(),
         "connected_at": datetime.now(timezone.utc).isoformat(), "needs_reconnect": False,
     })
-
-
-def money(value):
-    return float(Decimal(str(value or 0)).quantize(Decimal("0.01")))
 
 
 def normalize_portfolio(raw_holdings, raw_positions, margins):
@@ -163,17 +264,15 @@ def normalize_trade(row):
 
 
 async def sync(owner):
-    cipher = require_config()
+    fernet = require_config()
     row = connection(owner)
     if not row or not row.get("access_token_encrypted") or row.get("needs_reconnect"):
         raise HTTPException(409, "Connect your Kite account before syncing.")
     now = datetime.now(timezone.utc)
-    if row.get("synced_at"):
-        last = datetime.fromisoformat(row["synced_at"].replace("Z", "+00:00"))
-        if now - last < timedelta(seconds=55):
-            return
+    if recently_synced(row, now):
+        return
     try:
-        token = cipher.decrypt(row["access_token_encrypted"].encode()).decode()
+        token = fernet.decrypt(row["access_token_encrypted"].encode()).decode()
     except InvalidToken:
         raise HTTPException(503, "The saved session cannot be decrypted. Check the encryption key, then reconnect.")
     try:
@@ -189,44 +288,66 @@ async def sync(owner):
             update_connection(owner, {"needs_reconnect": True, "access_token_encrypted": None})
         raise
     holdings, positions, totals = normalize_portfolio(raw_holdings, raw_positions, margins)
-    trades = [{"owner_email": owner, **normalize_trade(t).model_dump()} for t in raw_trades]
     # Fills are deduplicated by their exchange ID on every sync, not by order.
-    if trades:
-        execute(supabase_admin.table("trading_trades").upsert(
-            trades, on_conflict="owner_email,exchange,trade_date,trade_id"))
-    execute(supabase_admin.table("trading_days").upsert({
-        "owner_email": owner, "date": now.astimezone(IST).date().isoformat(),
-        "captured_at": now.isoformat(), "totals": totals.model_dump(),
-        "holdings": [h.model_dump() for h in holdings],
-        "positions": [p.model_dump() for p in positions],
-    }, on_conflict="owner_email,date"))
+    save_trades(owner, [normalize_trade(t) for t in raw_trades])
+    save_snapshot(owner, "zerodha", now, holdings, positions, totals)
     update_connection(owner, {"synced_at": now.isoformat()})
 
 
-def dashboard(owner, year):
-    row = connection(owner)
-    result = TradingDashboard(configured=configured())
-    if not row:
+def combine_totals(items):
+    if len(items) == 1:
+        return items[0]
+    total = {field: sum(Decimal(str(getattr(t, field))) for t in items)
+             for field in ("invested", "holdings_value", "unrealized_pnl", "available_margin",
+                           "cash", "used_margin", "positions_pnl")}
+    invested, value = total["invested"], total["holdings_value"]
+    return Totals(**{k: money(v) for k, v in total.items()},
+                  return_percent=money((value - invested) / invested * 100) if invested else None)
+
+
+def dashboard(owner, year, view="all"):
+    brokers = view_brokers(view)
+    rows = connections(owner)
+    statuses = [broker_status(b, rows.get(b)) for b in BROKERS]
+    shown = [s for s in statuses if s.broker in brokers]
+    result = TradingDashboard(configured=any(s.configured for s in shown), broker=view, brokers=statuses)
+    result.connected = any(s.connected for s in shown)
+    result.needs_reconnect = any(s.needs_reconnect for s in shown)
+    synced = [s.synced_at for s in shown if s.synced_at]
+    result.synced_at = max(synced) if synced else None
+    if not any(b in rows for b in brokers):
         return result
-    result.connected = bool(row.get("access_token_encrypted")) and not row.get("needs_reconnect", False)
-    result.needs_reconnect = row.get("needs_reconnect", False)
-    result.synced_at = row.get("synced_at")
-    latest = execute(supabase_admin.table("trading_days")
-                     .select("totals,holdings,positions").eq("owner_email", owner)
-                     .order("date", desc=True).limit(1))
-    if latest:
-        result.totals = Totals(**latest[0]["totals"])
-        result.holdings = [Holding(**h) for h in latest[0]["holdings"]]
-        result.positions = [Position(**p) for p in latest[0]["positions"]]
-    days = execute(supabase_admin.table("trading_days")
-                   .select("date,captured_at,totals").eq("owner_email", owner)
+
+    snapshots = []
+    for broker in brokers:
+        latest = execute(supabase_admin.table("trading_days").select("totals,holdings,positions")
+                         .eq("owner_email", owner).eq("broker", broker)
+                         .order("date", desc=True).limit(1))
+        if latest:
+            snapshots.append((broker, latest[0]))
+    if snapshots:
+        result.totals = combine_totals([Totals(**s["totals"]) for _, s in snapshots])
+        result.holdings = sorted([Holding(**{**h, "broker": b}) for b, s in snapshots for h in s["holdings"]],
+                                 key=lambda h: h.value, reverse=True)
+        result.positions = [Position(**{**p, "broker": b}) for b, s in snapshots for p in s["positions"]]
+
+    days = execute(scoped(supabase_admin.table("trading_days").select("broker,date,captured_at,totals")
+                          .eq("owner_email", owner), view)
                    .gte("date", f"{year}-01-01").lt("date", f"{year + 1}-01-01")
-                   .order("date").limit(366))
-    activity = {d["date"]: TradingDay(date=d["date"], trade_count=0, buy_value=0, sell_value=0,
-                                     holdings_value=d["totals"]["holdings_value"],
-                                     invested=d["totals"]["invested"], captured_at=d["captured_at"])
-                for d in days}
-    all_trades = read_trades(owner, year)
+                   .order("date").limit(800))
+    by_date, captured_by = defaultdict(dict), {d["broker"] for d in days}
+    for d in days:
+        by_date[d["date"]][d["broker"]] = d
+    activity = {}
+    for day, entries in by_date.items():
+        # A combined value needs every broker's snapshot that day, or it would dip.
+        complete = set(entries) == captured_by
+        total = lambda field: money(sum(Decimal(str(e["totals"][field])) for e in entries.values()))
+        activity[day] = TradingDay(date=day, trade_count=0, buy_value=0, sell_value=0,
+                                   holdings_value=total("holdings_value") if complete else None,
+                                   invested=total("invested") if complete else None,
+                                   captured_at=max(e["captured_at"] for e in entries.values()))
+    all_trades = read_trades(owner, year, view)
     for t in all_trades:
         day = datetime.fromisoformat(t["traded_at"].replace("Z", "+00:00")).astimezone(IST).date().isoformat()
         entry = activity.setdefault(day, TradingDay(date=day, trade_count=0, buy_value=0, sell_value=0))
@@ -239,20 +360,26 @@ def dashboard(owner, year):
     return result
 
 
-def read_trades(owner, year):
+def read_trades(owner, year, view="all"):
     # PostgREST defaults to 1000 rows. Page explicitly so active days aren't lost.
     all_trades = []
     offset = 0
     while True:
-        batch = execute(supabase_admin.table("trading_trades")
-                        .select("trade_id,order_id,exchange,symbol,side,quantity,price,traded_at,segment,source")
-                        .eq("owner_email", owner)
+        batch = execute(scoped(supabase_admin.table("trading_trades")
+                               .select("trade_id,order_id,exchange,symbol,side,quantity,price,traded_at,segment,source,broker,charges,charges_detail")
+                               .eq("owner_email", owner), view)
                         .gte("traded_at", f"{year}-01-01T00:00:00+05:30")
                         .lt("traded_at", f"{year + 1}-01-01T00:00:00+05:30")
-                        .order("traded_at", desc=True).order("exchange").order("trade_id")
+                        .order("traded_at", desc=True).order("broker").order("exchange").order("trade_id")
                         .range(offset, offset + 499))
         all_trades.extend(batch)
         if len(batch) < 500:
             break
         offset += 500
     return all_trades
+
+
+def first_year(owner, view, table, column):
+    rows = execute(scoped(supabase_admin.table(table).select(column).eq("owner_email", owner), view)
+                   .order(column).limit(1))
+    return int(str(rows[0][column])[:4]) if rows and rows[0].get(column) else None

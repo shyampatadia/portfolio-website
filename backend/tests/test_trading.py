@@ -14,6 +14,14 @@ from app.core.config import settings
 from app.core.security import create_access_token
 
 
+# Mirrors the migration's column default, so seeded rows behave like stored ones.
+DEFAULTS = {"broker": "zerodha"}
+
+
+def column(row, key):
+    return row.get(key, DEFAULTS.get(key))
+
+
 class Query:
     def __init__(self, store, table):
         self.store, self.table = store, table
@@ -24,15 +32,16 @@ class Query:
         return self
 
     def eq(self, key, value):
-        self.filters.append(lambda r: r.get(key) == value)
+        self.filters.append(lambda r: column(r, key) == value)
         return self
 
+    # SQL comparisons with NULL never match.
     def gte(self, key, value):
-        self.filters.append(lambda r: str(r.get(key, "")) >= value)
+        self.filters.append(lambda r: column(r, key) is not None and str(column(r, key)) >= value)
         return self
 
     def lt(self, key, value):
-        self.filters.append(lambda r: str(r.get(key, "")) < value)
+        self.filters.append(lambda r: column(r, key) is not None and str(column(r, key)) < value)
         return self
 
     def order(self, key, desc=False):
@@ -62,7 +71,7 @@ class Query:
             for new in payloads:
                 if self.table == "trading_trades":
                     new = {**new, "trade_date": datetime.fromisoformat(new["traded_at"]).astimezone(trading.IST).date().isoformat()}
-                existing = next((r for r in rows if all(r.get(k) == new[k] for k in self.keys)), None)
+                existing = next((r for r in rows if all(column(r, k) == new[k] for k in self.keys)), None)
                 if existing is None:
                     rows.append(new.copy())
                 else:
@@ -73,8 +82,8 @@ class Query:
             for row in found:
                 row.update(self.payload)
         for key, desc in reversed(self.ordering):
-            found.sort(key=lambda r: r.get(key, ""), reverse=desc)
-        return SimpleNamespace(data=found[self.offset:self.offset + self.count])
+            found.sort(key=lambda r: str(column(r, key) or ""), reverse=desc)
+        return SimpleNamespace(data=[{**DEFAULTS, **r} for r in found[self.offset:self.offset + self.count]])
 
 
 class Store:
@@ -94,11 +103,14 @@ def store(monkeypatch):
     monkeypatch.setattr(settings, "KITE_REDIRECT_URL", "https://example.test/api/trading/callback")
     monkeypatch.setattr(settings, "TRADING_ENCRYPTION_KEY", Fernet.generate_key().decode())
     monkeypatch.setattr(settings, "TRADING_CRON_SECRET", "synthetic-scheduler-secret")
+    # Never let a developer's real Dhan keys from backend/.env reach a test.
+    for name in ("DHAN_CLIENT_ID", "DHAN_API_KEY", "DHAN_API_SECRET", "DHAN_HISTORY_START"):
+        monkeypatch.setattr(settings, name, None)
     return store
 
 
 def test_auth_required_for_every_private_operation(client, store):
-    for method, path in [("get", "/dashboard"), ("post", "/connect"),
+    for method, path in [("get", "/dashboard"), ("get", "/insights?year=2026"), ("post", "/connect"),
                          ("post", "/sync"), ("delete", "/connection")]:
         response = getattr(client, method)("/api/trading" + path)
         assert response.status_code in (401, 403)

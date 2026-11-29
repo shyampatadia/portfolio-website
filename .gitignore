@@ -81,3 +81,9 @@ _site/
 
 design.json
 .playwright-mcp/
+
+design-preview/
+docs/design/
+my_appearence_links
+
+*session*.md
