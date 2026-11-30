@@ -1,9 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import App from "./App";
+import { App } from "./site/Site";
 import { initClarity } from "@/utils/clarity";
-import "./styles/globals.css";
-import "./styles/responsive-refinements.css";
 
 initClarity();
 
