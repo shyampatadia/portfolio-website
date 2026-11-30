@@ -288,13 +288,11 @@ main:focus { outline: none; }
 .pager button:disabled { opacity: .4; cursor: default; }
 
 /* Experience */
-.org { margin-top: 36px; }
-.org + .org { margin-top: 48px; }
 .org-head { display: flex; align-items: center; gap: 16px; }
 .org-head img { height: 56px; width: auto; max-width: 168px; object-fit: contain; padding: 8px 12px; background: oklch(99.2% .003 120); border: 1px solid var(--line); border-radius: 10px; }
 .org-head h2 { font-size: var(--fs-lg); }
 .org-head p { font-size: var(--fs-sm); color: var(--muted); }
-.role { display: grid; grid-template-columns: minmax(0, 1fr) 340px; column-gap: 40px; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+.role { display: grid; grid-template-columns: minmax(0, 1fr) 260px; column-gap: 32px; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
 .role-head { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; }
 .role-body { min-width: 0; }
 .role-stack { padding-top: 10px; }
@@ -341,7 +339,6 @@ main:focus { outline: none; }
 .exp-index-year { font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .exp-index button[aria-current] .exp-index-year { color: var(--ember-ink); }
 .exp-index-pill { position: absolute; inset: 0; z-index: -1; border-radius: 10px; background: var(--sunk); }
-.exp-layout .role { grid-template-columns: minmax(0, 1fr) 260px; column-gap: 32px; }
 .exp-layout .stop { transition: opacity var(--dur-base) var(--ease-out); }
 .exp-layout .stop-role:not([data-active]) { opacity: .62; }
 .exp-layout .stop[data-active] .role-card { border-color: var(--line-strong); box-shadow: 0 24px 60px -28px oklch(20% .03 165 / .35); }
@@ -350,8 +347,10 @@ main:focus { outline: none; }
   .exp-hud { display: none; }
   .exp-layout .stop-role:not([data-active]) { opacity: 1; }
 }
-@media (max-width: 1180px) and (min-width: 1024px) {
-  .exp-layout .role { grid-template-columns: minmax(0, 1fr); }
+/* Too narrow for the stack beside the text: it moves under it, after a dashed rule. */
+@media (max-width: 1180px) {
+  .role { grid-template-columns: minmax(0, 1fr); }
+  .role-stack { margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--line-strong); }
 }
 .role-card { margin-top: 0; padding: 22px 24px 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper-2); }
 .role-length { color: var(--muted); }
@@ -496,8 +495,6 @@ main:focus { outline: none; }
   .item-detail { grid-template-columns: 1fr; }
   .item-detail > .fig { position: static; max-width: 520px; }
   .work-strip .fig { max-width: 520px; }
-  .role { grid-template-columns: 1fr; }
-  .role-stack { padding-top: 12px; }
   .stack-card { grid-template-columns: minmax(0, 1fr); min-height: 0; }
 }
 @media (max-width: 1023px) {
@@ -511,7 +508,16 @@ main:focus { outline: none; }
   .stop { grid-template-columns: 20px minmax(0, 1fr); column-gap: 14px; }
   .journey-rail { left: 9px; }
   .role-card { padding: 18px 16px; }
-  .org-head img { height: 44px; }
+  .role-head h3 { font-size: 1.125rem; }
+  .role .plain-list li { font-size: var(--fs-sm); line-height: 1.5; }
+  .degree-stop .text-link { margin-left: 0; }
+  .role-stack .tools { gap: 6px; }
+  .role-stack .tools li { gap: 6px; padding: 4px 10px 4px 6px; font-size: var(--fs-xs); }
+  .role-stack .tool-icon { width: 16px; height: 16px; }
+  /* Logo above the name, so a long name gets the full width. */
+  .org-head { flex-direction: column; align-items: flex-start; gap: 10px; }
+  .org-head img { height: 40px; max-width: 140px; padding: 6px 10px; }
+  .stop-org .stop-dot { margin-top: 9px; }
   .reading-now article { grid-template-columns: 80px minmax(0, 1fr); }
   .reading-now .cover { width: 80px; }
   .shelf ul { grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); row-gap: 44px; }
