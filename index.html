@@ -12,10 +12,18 @@
       name="description"
       content="Portfolio of Shyam Patadia, data scientist and software developer."
     />
-    <meta name="theme-color" content="#e7edf3" />
+    <meta name="theme-color" content="#eff5ec" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script>
+      // Apply the visitor's saved theme before first paint. Light is the default.
+      try { if (localStorage.getItem("sp-theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch (e) {}
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Geologica:wght@300..700&display=swap" rel="stylesheet" />
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
-  </html>
+</html>
