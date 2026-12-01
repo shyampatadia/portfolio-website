@@ -56,9 +56,13 @@ function OutLink({ href, children, className = "" }) {
   return <a className={`out-link ${className}`} href={href} target="_blank" rel="noreferrer">{children}<ArrowUpRight size={14} aria-hidden="true" /></a>;
 }
 
-function Tools({ items }) {
+// A row of tool chips. With `onTool`, a tool that is also on the skills map becomes a way
+// there (the other end of the trails on the Skills page).
+function Tools({ items, onTool }) {
   if (!items?.length) return null;
-  return <ul className="tools" aria-label="Tools">{items.map((item) => <li key={item}><SkillLogo label={item} />{item}</li>)}</ul>;
+  return <ul className="tools" aria-label="Tools">{items.map((item) => <li key={item}>{onTool && knownSkills.has(skillKey(item))
+    ? <button type="button" className="tool-link" onClick={() => onTool(item)} aria-label={`${item}, on the skills map`}><SkillLogo label={item} />{item}</button>
+    : <><SkillLogo label={item} />{item}</>}</li>)}</ul>;
 }
 
 function Title({ children, description }) {
@@ -146,6 +150,68 @@ function WorkCard({ entry, index, openWork, reduce }) {
   </motion.li>;
 }
 
+// My name in the three languages I speak (the "Languages" fact below): it rolls through them
+// once after the intro lands, and again on hover. Decoration only; the heading's label stays
+// "Hi, I'm Shyam."
+const NAMES = [{ text: "Shyam" }, { text: "श्याम", lang: "hi" }, { text: "શ્યામ", lang: "gu" }];
+function NameRoll() {
+  const reduce = useReducedMotion();
+  const [shown, setShown] = useState({ index: 0, prev: null });
+  const timers = useRef([]);
+  const play = () => {
+    if (timers.current.length) return; // already rolling
+    const order = [1, 2, 0];
+    timers.current = order.map((index, step) => setTimeout(() => {
+      setShown((value) => ({ index, prev: value.index }));
+      if (step === order.length - 1) timers.current = [];
+    }, step * 1150));
+  };
+  useEffect(() => {
+    const start = reduce ? null : setTimeout(play, 2400);
+    return () => { clearTimeout(start); timers.current.forEach(clearTimeout); timers.current = []; };
+  }, [reduce]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Each spelling carries its own full stop, so the stop always sits right after the name.
+  return <span className="name-roll" onPointerEnter={play} title="Shyam, in English, Hindi, and Gujarati">
+    {NAMES.map((name, i) => <span key={name.text} className="name-roll-item" data-shown={i === shown.index || undefined} data-left={i === shown.prev || undefined}><span lang={name.lang}>{name.text}</span>.</span>)}
+  </span>;
+}
+
+// The bookshelf (the Reading tab's data) as the last row of "A little more about me", so the
+// home page ends on something from outside work: the covers fanned like a hand of cards,
+// opening wider on hover. It stays out of the way until the books arrive, and if they don't.
+const numberWord = (n) => ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"][n] || String(n);
+function ShelfFan({ navigate }) {
+  const [books, setBooks] = useState([]);
+  useEffect(() => {
+    let alive = true;
+    getBooks().then((items) => { if (alive && Array.isArray(items)) setBooks(items.filter((book) => book.status !== "to-read")); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  if (!books.length) return null;
+  const now = books.find((book) => book.status === "reading");
+  const covers = (now ? [now, ...books.filter((book) => book !== now)] : books).slice(0, 7);
+  const line = now ? `${now.title}, by ${now.author}.` : books.length > 1 ? `${numberWord(books.length)} books, from ${books[0].title} to ${books[books.length - 1].title}.` : `${books[0].title}.`;
+  return <motion.div className="shelf-band" initial={{ opacity: 0, y: 16 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "0px 0px -10% 0px" }} transition={{ duration: DUR.base, ease: EASE }}>
+    <button type="button" className="shelf-fan" onClick={() => navigate("reading")} aria-label="Open the bookshelf">
+      {covers.map((book, i) => <span key={book.id} style={{ "--i": i - (covers.length - 1) / 2 }}><Cover book={book} /></span>)}
+    </button>
+    <div className="shelf-band-text">
+      <p className="eyebrow">{now ? "Reading now" : "On my shelf"}</p>
+      <p className="shelf-band-line">{line}</p>
+      <button type="button" className="text-link" onClick={() => navigate("reading")}>Open the bookshelf<ArrowRight size={14} aria-hidden="true" /></button>
+    </div>
+  </motion.div>;
+}
+
+// "English, Hindi, Gujarati", each written in its own script.
+const LANGUAGE_NAMES = { English: { text: "English" }, Hindi: { text: "हिन्दी", lang: "hi" }, Gujarati: { text: "ગુજરાતી", lang: "gu" } };
+function FactValue({ fact }) {
+  if (fact.label !== "Languages") return fact.value;
+  const names = fact.value.split(", ");
+  if (!names.every((name) => LANGUAGE_NAMES[name])) return fact.value;
+  return <span className="languages" title={fact.value}>{names.map((name) => <span key={name} lang={LANGUAGE_NAMES[name].lang}>{LANGUAGE_NAMES[name].text}</span>)}</span>;
+}
+
 function About({ navigate, openWork }) {
   const reduce = useReducedMotion();
   const rise = (delay = 0) => reduce ? {} : { initial: { opacity: 0, y: 12 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.6, delay, ease: EASE } };
@@ -160,8 +226,8 @@ function About({ navigate, openWork }) {
     <motion.section ref={heroRef} className="hero" style={reduce ? undefined : { y: heroY, scale: heroScale, opacity: heroOpacity }}>
       <ContourField />
       <div className="hero-copy">
-        <WordReveal as="h1" text="Hi, I’m Shyam." tabIndex={-1} delay={.1} />
-        <motion.p className="hero-role" {...rise(0.05)}><span>{heroContent.role}</span><span aria-hidden="true">·</span><span className="nowrap"><MapPin size={14} aria-hidden="true" />Worcester, MA</span></motion.p>
+        <WordReveal as="h1" text="Hi, I’m Shyam." tabIndex={-1} delay={.1} renderWord={(word) => word === "Shyam." ? <NameRoll /> : word} />
+        <motion.p className="hero-role" {...rise(0.05)}><span>{heroContent.role}</span><span aria-hidden="true">·</span><span className="nowrap"><MapPin size={14} aria-hidden="true" />{heroContent.place}</span></motion.p>
         <motion.p className="hero-intro" {...rise(0.1)}><IntroText text={heroContent.intro} navigate={navigate} /></motion.p>
         <motion.div className="hero-links" {...rise(0.15)}>
           <a className="text-link" href={rootAsset(heroContent.resumeHref)}>Resume<ArrowUpRight size={14} aria-hidden="true" /></a>
@@ -185,7 +251,8 @@ function About({ navigate, openWork }) {
         <div className="about-story">
           {aboutContent.story.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
         </div>
-        <dl className="facts">{aboutContent.quickFacts.map((fact) => <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl>
+        <dl className="facts">{aboutContent.quickFacts.map((fact) => <div key={fact.label}><dt>{fact.label}</dt><dd><FactValue fact={fact} /></dd></div>)}</dl>
+        <ShelfFan navigate={navigate} />
       </div>
     </motion.section>
     </div>
@@ -237,7 +304,7 @@ const panel = {
   exit: (dir) => ({ opacity: 0, x: dir * -32, transition: { duration: .16, ease: EASE_IN } }),
 };
 
-function Collection({ kind, selected, onSelect, morph }) {
+function Collection({ kind, selected, onSelect, morph, onTool }) {
   const items = collections[kind];
   const copy = collectionCopy[kind];
   const item = items[selected];
@@ -263,7 +330,7 @@ function Collection({ kind, selected, onSelect, morph }) {
         <h2>{item.title}</h2>
         <p>{item.summary}</p>
         {!!item.metrics?.length && <dl className="results">{item.metrics.map((metric) => <div key={metric.label}><dt>{metric.label}</dt><dd><SlidingNumber value={metric.value} /></dd></div>)}</dl>}
-        <Disclosure title="How it works and what I found"><ul className="plain-list">{item.achievements?.map((line) => <li key={line}>{line}</li>)}</ul><Tools items={item.technologies} /></Disclosure>
+        <Disclosure title="How it works and what I found"><ul className="plain-list">{item.achievements?.map((line) => <li key={line}>{line}</li>)}</ul><Tools items={item.technologies} onTool={onTool} /></Disclosure>
         {reportFigures[item.slug] && <Disclosure title="Figures from the report"><div className="report-figures">{reportFigures[item.slug].map((fig) => <button key={fig.label} type="button" onClick={() => setFigureOpen(fig.label)}>
           <motion.span className="report-thumb" layoutId={`figure-${fig.label}`} style={{ borderRadius: 6 }}><motion.img layoutId={`figure-img-${fig.label}`} src={fig.src} alt="" loading="lazy" /></motion.span>
           <span>{fig.label}</span>
@@ -288,6 +355,8 @@ function Collection({ kind, selected, onSelect, morph }) {
 // it. As you scroll, the line fills in ember and each stop lights up when the fill reaches it.
 // Dates come from `start`/`end` (year-month) in content.js.
 const monthOf = (ym) => { const [y, m] = ym.split("-").map(Number); return y * 12 + m - 1; };
+// Short names for the two long titles, used in the indexes and on the skill trails.
+const shortRole = { "Lead Software Engineer, AI/ML (Tech Lead)": "Tech lead, AI/ML", "Graduate Research Assistant": "Research assistant" };
 const monthLabel = (ym) => new Date(`${ym}-01T12:00:00`).toLocaleDateString("en-US", { month: "short", year: "numeric" });
 const roleId = (title) => `role-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "")}`;
 function lengthLabel(start, end) {
@@ -319,27 +388,44 @@ function Journey({ children }) {
 }
 
 // The panel beside the journey: the year of the stop you're reading (rolling, odometer style),
-// what that stop is, and an index of every role and degree that glides you to it.
-function ExperienceHud({ entries, active, onJump }) {
+// where it happened (the company, whose header has scrolled away by the second role), and an
+// index of every role and degree that glides you to it. `marked` is the index row to light.
+function ExperienceHud({ entries, active, marked, onJump }) {
   const entry = entries[active] || entries[0];
   return <aside className="exp-hud" aria-label="Where you are in the timeline">
     <p className="exp-year"><SlidingNumber value={String(entry.year)} /></p>
     <AnimatePresence mode="wait" initial={false}>
-      <motion.div key={active} className="exp-now" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: DUR.fast, ease: EASE }}>
+      <motion.div key={entry.title} className="exp-now" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: DUR.fast, ease: EASE }}>
         {entry.logo && <Image src={entry.logo} alt="" />}
         <div><strong>{entry.title}</strong><span>{entry.sub}</span></div>
       </motion.div>
     </AnimatePresence>
     <ol className="exp-index">{entries.map((item, i) => item.inIndex && <li key={item.key}>
-      <button type="button" aria-current={i === active || undefined} onClick={() => onJump(i)}>
-        {i === active && <motion.span className="exp-index-pill" layoutId="exp-index-pill" transition={{ type: "spring", stiffness: 480, damping: 40 }} />}
+      <button type="button" aria-current={i === marked || undefined} onClick={() => onJump(i)}>
+        {i === marked && <motion.span className="exp-index-pill" layoutId="exp-index-pill" transition={{ type: "spring", stiffness: 480, damping: 40 }} />}
         <span className="exp-index-year">{item.year}</span><span>{item.short}</span>
       </button>
     </li>)}</ol>
   </aside>;
 }
 
-function Experience({ openWork, navigate }) {
+// Below 1024px the panel doesn't fit, so its index becomes a strip pinned under the header:
+// it marks the stop you're reading, keeps that chip in view, and jumps on tap.
+function ExperienceStrip({ entries, marked, onJump }) {
+  const listRef = useRef(null);
+  useEffect(() => {
+    const list = listRef.current, chip = list?.querySelector("[aria-current]");
+    if (!chip || !list.offsetParent) return; // hidden on wide screens
+    list.scrollTo({ left: chip.offsetLeft - (list.clientWidth - chip.offsetWidth) / 2, behavior: "smooth" });
+  }, [marked]);
+  return <nav className="exp-strip" aria-label="Jump to a role or degree">
+    <ol ref={listRef}>{entries.map((item, i) => item.inIndex && <li key={item.key}>
+      <button type="button" aria-current={i === marked || undefined} onClick={() => onJump(i)}><span className="exp-index-year">{item.year}</span>{item.short}</button>
+    </li>)}</ol>
+  </nav>;
+}
+
+function Experience({ openWork, navigate, onTool, arrive }) {
   const wpi = educationContent.find((school) => school.key === "wpi");
   const nmims = educationContent.find((school) => school.key === "nmims");
   const stops = [
@@ -349,14 +435,17 @@ function Experience({ openWork, navigate }) {
   ].sort((a, b) => b.at - a.at);
   // One entry per stop on the line, in order, for the panel.
   const yearOf = (ym) => Number(ym.slice(0, 4));
-  const shortTitle = { "Lead Software Engineer, AI/ML (Tech Lead)": "Tech lead, AI/ML", "Graduate Research Assistant": "Research assistant" };
+  // A no-break space before each "·", so a wrapped line never starts with the dot.
+  const metaOf = (org) => org.meta.replaceAll(" · ", " · ");
   const entries = stops.flatMap((stop) => stop.type === "degree"
     ? [{ key: stop.date, year: yearOf(stop.date), title: stop.text, sub: monthLabel(stop.date), short: stop.short, inIndex: true }]
     : [
-      { key: stop.org.org, year: Math.max(...stop.org.roles.map((role) => yearOf(role.start))), title: stop.org.org, sub: stop.org.meta, logo: logos[stop.org.logo] },
-      ...stop.org.roles.map((role) => ({ key: role.title, year: yearOf(role.start), title: role.title, sub: `${role.range} · ${lengthLabel(role.start, role.end)}`, logo: logos[stop.org.logo], short: shortTitle[role.title] || role.title, inIndex: true })),
+      { key: stop.org.org, year: Math.max(...stop.org.roles.map((role) => yearOf(role.start))), title: stop.org.org, sub: metaOf(stop.org), logo: logos[stop.org.logo] },
+      ...stop.org.roles.map((role) => ({ key: role.title, year: yearOf(role.start), title: stop.org.org, sub: metaOf(stop.org), logo: logos[stop.org.logo], short: shortRole[role.title] || role.title, inIndex: true })),
     ]);
   const [active, setActive] = useState(0);
+  // A company header has no index row of its own; light its first role instead.
+  const marked = entries[active]?.inIndex ? active : entries.findIndex((entry, i) => i > active && entry.inIndex);
   const layoutRef = useRef(null);
   const lenis = useLenis();
   const { scrollY } = useScroll();
@@ -372,12 +461,22 @@ function Experience({ openWork, navigate }) {
     if (!el) return;
     if (lenis) lenis.scrollTo(el, { offset: -window.innerHeight * .3, duration: 1.2 }); else el.scrollIntoView({ behavior: "smooth", block: "center" });
   };
+  // Arriving from a skill trail: glide to that role once the page is in.
+  useEffect(() => {
+    const el = arrive && document.getElementById(arrive);
+    if (!el) return;
+    const frame = requestAnimationFrame(() => {
+      if (lenis) lenis.scrollTo(el, { offset: -window.innerHeight * .2, duration: 1.4 }); else el.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [arrive]); // eslint-disable-line react-hooks/exhaustive-deps
   let n = -1;
   const next = () => (n += 1);
   return <>
     <Title description="A research assistantship at WPI now, and four years at xLM before that, from test automation to leading the team that built its AI platform.">Experience</Title>
     <div className="exp-layout" ref={layoutRef}>
-    <ExperienceHud entries={entries} active={active} onJump={jump} />
+    <ExperienceHud entries={entries} active={active} marked={marked} onJump={jump} />
+    <ExperienceStrip entries={entries} marked={marked} onJump={jump} />
     <Journey>{stops.flatMap((stop) => stop.type === "degree"
       ? [(() => { const i = next(); return <Stop kind="degree" key={stop.date} index={i} active={i === active}><p className="degree-stop"><time>{monthLabel(stop.date)}</time>{stop.text}<button type="button" className="text-link" onClick={() => navigate("education")}>Education<ArrowRight size={14} aria-hidden="true" /></button></p></Stop>; })()]
       : [
@@ -390,7 +489,7 @@ function Experience({ openWork, navigate }) {
             {role.link && <button type="button" className="text-link" onClick={() => openWork(role.link.section, collections[role.link.section].findIndex((item) => item.slug === role.link.slug))}>{role.link.label}<ArrowRight size={14} aria-hidden="true" /></button>}
           </div>
           {role.technologies?.length
-            ? <aside className="role-stack" aria-label={`Stack for ${role.title}`}><p className="meta">Stack</p><Tools items={role.technologies} /></aside>
+            ? <aside className="role-stack" aria-label={`Stack for ${role.title}`}><p className="meta">Stack</p><Tools items={role.technologies} onTool={onTool} /></aside>
             : role.figure && <aside className="role-stack"><p className="role-figure-label">{role.figure.label}</p><Figure slug={role.figure.slug} compact /></aside>}
         </article></Stop>; }),
       ])}</Journey>
@@ -442,7 +541,7 @@ function EducationJourney() {
             <p>{wpi.school}, {wpi.score}.</p>
           </motion.div>
         </div>
-        <p className="journey-distance"><motion.span>{kmText}</motion.span><span> km, Mumbai to Worcester</span></p>
+        <p className="journey-distance"><motion.span>{kmText}</motion.span><span> of {DISTANCE_KM.toLocaleString("en-US")} km, Mumbai to Worcester</span></p>
       </div>
       <JourneyGlobe progress={scrollYProgress} />
     </div>
@@ -473,10 +572,25 @@ function Education({ openWork }) {
 const skillOrder = ["Languages", "AI tools and agents", "Web, APIs, and data", "Machine learning", "Cloud and infrastructure", "Testing"];
 const skillAreas = skillColumns.flat().sort((a, b) => skillOrder.indexOf(a.title) - skillOrder.indexOf(b.title));
 
-function Skills() {
+// Trails between the map and the work. Every project, study, and role lists its technologies;
+// a skill on the map that appears in those lists gets a trail to each place that used it, and
+// those places' tool chips lead back to the map (Tools with `onTool`). Labels are matched
+// loosely ("C#/.NET" and "C# / .NET" are one tool).
+const skillKey = (label) => label.toLowerCase().replace(/[^a-z0-9+#]/g, "");
+const knownSkills = new Set(skillAreas.flatMap((area) => area.skills.map(skillKey)));
+const skillTrails = {};
+[
+  ...projectsContent.map((item, index) => ({ kind: "Project", label: item.shortName || item.title, tech: item.technologies, to: { section: "projects", index } })),
+  ...researchContent.map((item, index) => ({ kind: "Research", label: item.shortName || item.title, tech: item.technologies, to: { section: "research", index } })),
+  ...experienceContent.flatMap((org) => org.roles.map((role) => ({ kind: "Role", label: shortRole[role.title] || role.title, tech: role.technologies, to: { role: roleId(role.title) } }))),
+].forEach((place) => {
+  for (const key of new Set((place.tech || []).map(skillKey))) if (knownSkills.has(key)) (skillTrails[key] ??= []).push(place);
+});
+
+function Skills({ focus, onGo }) {
   return <>
     <Title description="The languages, frameworks, and tools I work with, one island for each kind of work.">Skills</Title>
-    <SkillGlobe areas={skillAreas} />
+    <SkillGlobe areas={skillAreas} trails={skillTrails} keyOf={skillKey} focus={focus} onGo={onGo} />
     <motion.section className="stack-card is-dark beyond-card" aria-labelledby="beyond-title" initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "0px 0px -10% 0px" }} transition={{ duration: DUR.base, ease: EASE }}>
       <header className="stack-head">
         <span className="stack-index">Beyond the tools</span>
@@ -633,8 +747,14 @@ function Site() {
     addEventListener("hashchange", update);
     return () => { removeEventListener("popstate", update); removeEventListener("hashchange", update); };
   }, []);
+  // Where a trail is headed: the tool to open on the skills map, or the role to glide to on
+  // Experience. Any other move clears it, so coming back later starts at the top.
+  const [skillFocus, setSkillFocus] = useState(null);
+  const [roleFocus, setRoleFocus] = useState(null);
   function navigate(value, nextPicks = picks, { cardMorph = false } = {}) {
     if (value === active) return;
+    setSkillFocus(null);
+    setRoleFocus(null);
     const url = new URL(location.href);
     url.hash = value;
     if (collections[value]) url.searchParams.set("project", collections[value][nextPicks[value]].slug);
@@ -667,13 +787,19 @@ function Site() {
     }
     navigate(kind, next, { cardMorph });
   }
+  const showSkill = (tool) => { navigate("skills"); setSkillFocus({ tool }); };
+  const followTrail = (place) => {
+    if (place.to.section) { openWork(place.to.section, place.to.index); return; }
+    navigate("experience");
+    setRoleFocus(place.to.role);
+  };
   const content = {
     about: <About navigate={navigate} openWork={openWork} />,
-    projects: <Collection kind="projects" selected={picks.projects} onSelect={(i) => changeItem("projects", i)} morph={morph} />,
-    research: <Collection kind="research" selected={picks.research} onSelect={(i) => changeItem("research", i)} morph={morph} />,
-    experience: <Experience openWork={openWork} navigate={navigate} />,
+    projects: <Collection kind="projects" selected={picks.projects} onSelect={(i) => changeItem("projects", i)} morph={morph} onTool={showSkill} />,
+    research: <Collection kind="research" selected={picks.research} onSelect={(i) => changeItem("research", i)} morph={morph} onTool={showSkill} />,
+    experience: <Experience openWork={openWork} navigate={navigate} onTool={showSkill} arrive={roleFocus} />,
     education: <Education openWork={openWork} />,
-    skills: <Skills />,
+    skills: <Skills focus={skillFocus} onGo={followTrail} />,
     credentials: <Credentials />,
     writing: <Writing />,
     reading: <Reading />,
@@ -693,16 +819,39 @@ function Site() {
           </AnimatePresence>
         </Tabs.Content>
       </main>
-      <footer className="site-footer"><div className="wrap footer-inner">
+      <Footer />
+    </Tabs.Root>
+  </div>;
+}
+
+// The edge of the map, at the end of every page: the same live contour lines as the home
+// intro, with one hill rising under a pin for where I am, labelled with my local time, so
+// anyone about to write can see when it lands.
+function localTime() {
+  return new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: heroContent.timeZone }).replace("AM", "am").replace("PM", "pm");
+}
+function Footer() {
+  const pinRef = useRef(null);
+  const [time, setTime] = useState(localTime);
+  useEffect(() => {
+    const tick = setInterval(() => setTime(localTime()), 15000);
+    return () => clearInterval(tick);
+  }, []);
+  const peaks = useMemo(() => [{ anchor: pinRef, height: 1.1, spread: 70 }], []);
+  return <footer className="site-footer">
+    <ContourField className="footer-field" peaks={peaks} cell={14} />
+    <div className="wrap footer-inner">
+      <div>
         <p className="signoff">Thanks for stopping by. If something here made you curious, write to me.</p>
         <nav className="footer-links" aria-label="Contact and profiles">
           <a href={heroContent.emailHref}><Mail size={16} aria-hidden="true" />{email}</a>
           <OutLink href={github.href}><Code2 size={16} aria-hidden="true" />GitHub</OutLink>
           <OutLink href={linkedin.href}><Link2 size={16} aria-hidden="true" />LinkedIn</OutLink>
         </nav>
-      </div></footer>
-    </Tabs.Root>
-  </div>;
+      </div>
+      <p className="here-now"><span className="here-pin" ref={pinRef} aria-hidden="true" /><span><strong>{heroContent.place}</strong><span>It’s {time} here</span></span></p>
+    </div>
+  </footer>;
 }
 
 export function App() {

@@ -3,6 +3,8 @@
 
 export const heroContent = {
   role: "AI engineer and data scientist",
+  place: "Worcester, MA",
+  timeZone: "America/New_York", // for the local time pinned in the footer
   intro: "I studied applied statistics for my bachelor's, then spent four years at xLM Continuous Validation. I started out writing test automation and ended up tech lead on Manava, an AI platform that writes the validation documents and runs the tests pharma teams used to do by hand. Now I'm doing a master's in data science at WPI and working at its wildfire research center.",
   portrait: "portrait-shyam-patadia.jpg",
   resumeHref: "resume.html",

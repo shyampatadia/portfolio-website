@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { SkillLogo } from "./logos";
 import { toRgb } from "./contour-field";
 import { DUR, EASE, useLenis } from "./interactions";
@@ -12,6 +12,11 @@ import { DUR, EASE, useLenis } from "./interactions";
 // in the list lights up its pin. "Whole world" or Escape zooms back out, and the globe turns
 // slowly by itself when left alone. Canvas for the globe, DOM for names and pins (crisp text,
 // real logos), moved together every frame.
+//
+// Trails: `trails` maps a tool (by `keyOf`) to the projects, studies, and roles that used it.
+// Those tools carry an ember dot, on their chip and their pin; picking one lists where it was
+// used, and `onGo(place)` follows the trail. `focus` ({ tool }) arrives from the other end: it
+// opens that tool's island and picks it.
 
 const RAD = Math.PI / 180;
 const toVec = (lat, lon) => [Math.cos(lat * RAD) * Math.cos(lon * RAD), Math.cos(lat * RAD) * Math.sin(lon * RAD), Math.sin(lat * RAD)];
@@ -51,12 +56,18 @@ function buildIslands(areas) {
   });
 }
 
-export function SkillGlobe({ areas }) {
+export function SkillGlobe({ areas, trails = {}, keyOf = (label) => label, focus, onGo }) {
   const islands = useMemo(() => buildIslands(areas), [areas]);
   const [selected, setSelected] = useState(null);
   const [hot, setHot] = useState(null);
+  const [picked, setPicked] = useState(null);
+  const trailOf = (skill) => trails[keyOf(skill)];
+  const trailOfRef = useRef(trailOf);
+  trailOfRef.current = trailOf;
+  const pickTool = (skill) => setPicked((current) => current === skill ? null : skill);
   const [touched, setTouched] = useState(false);
   const stageRef = useRef(null);
+  const panelRef = useRef(null);
   const canvasRef = useRef(null);
   const labelEls = useRef([]);
   const toolEls = useRef([]);
@@ -248,9 +259,15 @@ export function SkillGlobe({ areas }) {
       idleSince = performance.now();
       if (performance.now() - drag.t > 80) vel.lon = vel.lat = 0; // held still before letting go
       if (event.type === "pointerup" && drag.moved < 6) {
-        const [x, y] = local(event);
-        const a = pick(x, y);
-        if (a >= 0) setSelected(a);
+        // A click on a pin with a trail picks that tool (the stage holds the pointer, so the
+        // pin is found by position); anywhere else picks the island under it.
+        const pin = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-tool]");
+        if (pin && trailOfRef.current(pin.dataset.tool)) setPicked((current) => current === pin.dataset.tool ? null : pin.dataset.tool);
+        else {
+          const [x, y] = local(event);
+          const a = pick(x, y);
+          if (a >= 0) setSelected(a);
+        }
       }
       kick();
     };
@@ -290,7 +307,34 @@ export function SkillGlobe({ areas }) {
   useEffect(() => {
     selectedRef.current = selected;
     engine.current?.flyTo(selected);
-  }, [selected]);
+    // A picked tool belongs to its island; leaving the island drops it.
+    setPicked((current) => current && selected != null && islands[selected].skills.includes(current) ? current : null);
+  }, [selected]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A trail card that opens below the fold is nudged into view (past the floating tab bar on
+  // narrow screens), once the island's list has finished opening.
+  useEffect(() => {
+    if (!picked) return;
+    const timer = setTimeout(() => {
+      const card = panelRef.current?.querySelector(".isle-trail");
+      if (!card) return;
+      const over = card.getBoundingClientRect().bottom - (window.innerHeight - (window.innerWidth < 1024 ? 104 : 24));
+      if (over <= 0) return;
+      if (lenis) lenis.scrollTo(window.scrollY + over, { duration: .8 }); else window.scrollBy({ top: over, behavior: "smooth" });
+    }, 420);
+    return () => clearTimeout(timer);
+  }, [picked]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Arriving from a project or role: open the tool's island and pick it.
+  useEffect(() => {
+    if (!focus?.tool) return;
+    const a = islands.findIndex((isl) => isl.skills.some((skill) => keyOf(skill) === keyOf(focus.tool)));
+    if (a < 0) return;
+    const skill = islands[a].skills.find((s) => keyOf(s) === keyOf(focus.tool));
+    setSelected(a);
+    setPicked(skill);
+    setTouched(true);
+  }, [focus]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // From the list: pick an island, and on narrow screens bring the globe back into view.
   const choose = (a) => {
@@ -305,7 +349,7 @@ export function SkillGlobe({ areas }) {
   const total = areas.reduce((sum, area) => sum + area.skills.length, 0);
   let k = 0;
   return <section className="isle" aria-label="Skills, as islands on a small world">
-    <div className="isle-panel">
+    <div className="isle-panel" ref={panelRef}>
       <header>
         <p className="isle-count">{islands.length} islands · {total} tools</p>
         <p className="isle-hint">Drag the globe to spin it, or pick an island to sail there.</p>
@@ -321,7 +365,20 @@ export function SkillGlobe({ areas }) {
             </button>
             <AnimatePresence initial={false}>
               {open && <motion.div className="isle-tools" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: DUR.base, ease: EASE }}>
-                <ul>{isl.skills.map((skill) => <li key={skill} onPointerEnter={() => setHot(skill)} onPointerLeave={() => setHot(null)}><SkillLogo label={skill} />{skill}</li>)}</ul>
+                <ul>{isl.skills.map((skill) => <li key={skill} data-trail={trailOf(skill) ? "" : undefined} onPointerEnter={() => setHot(skill)} onPointerLeave={() => setHot(null)}>
+                  {trailOf(skill)
+                    ? <button type="button" aria-pressed={picked === skill} onClick={() => pickTool(skill)}><SkillLogo label={skill} />{skill}</button>
+                    : <><SkillLogo label={skill} />{skill}</>}
+                </li>)}</ul>
+                {isl.skills.some(trailOf) && <p className="isle-legend"><span className="trail-dot" aria-hidden="true" />Used in work on this site. Pick one to see where.</p>}
+                <AnimatePresence initial={false} mode="wait">
+                  {picked && isl.skills.includes(picked) && <motion.div key={picked} className="isle-trail" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: DUR.fast, ease: EASE }}>
+                    <p className="isle-trail-head">Where I used {picked}</p>
+                    <ul>{trailOf(picked).map((place) => <li key={`${place.kind}-${place.label}`}>
+                      <button type="button" onClick={() => onGo?.(place)}><span className="isle-trail-kind">{place.kind}</span><span className="isle-trail-name">{place.label}</span><ArrowRight size={14} aria-hidden="true" /></button>
+                    </li>)}</ul>
+                  </motion.div>}
+                </AnimatePresence>
               </motion.div>}
             </AnimatePresence>
           </li>;
@@ -335,7 +392,7 @@ export function SkillGlobe({ areas }) {
         {islands.map((isl, a) => <div key={isl.title} className="isle-label" ref={(el) => { labelEls.current[a] = el; }}><span>{String(a + 1).padStart(2, "0")}</span><strong>{isl.title}</strong></div>)}
         {islands.flatMap((isl) => isl.tools.map((t) => {
           const i = k++;
-          return <div key={t.skill} className="isle-tool" data-hot={hot === t.skill || undefined} ref={(el) => { toolEls.current[i] = el; }}><SkillLogo label={t.skill} /><span className="isle-tool-name">{t.skill}</span></div>;
+          return <div key={t.skill} className="isle-tool" data-tool={t.skill} data-trail={trailOf(t.skill) ? "" : undefined} data-hot={hot === t.skill || picked === t.skill || undefined} ref={(el) => { toolEls.current[i] = el; }}><SkillLogo label={t.skill} /><span className="isle-tool-name">{t.skill}</span></div>;
         }))}
       </div>
       <AnimatePresence>

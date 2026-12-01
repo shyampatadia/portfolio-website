@@ -51,10 +51,11 @@ const STEP = .1;          // height between contour lines
 const HILL = .75;         // how high the cursor's hill rises
 const SPREAD = 130;       // how wide the hill is, in px
 
-// Options: `peaks` adds fixed hills [{ x, y, height, spread }] in the canvas's own pixels;
-// `cell` is the grid spacing; `maxDpr` caps the backing resolution. Sizes come from the layout
-// box (clientWidth), so a CSS-scaled canvas keeps its own coordinates, and pointer positions
-// are mapped back.
+// Options: `peaks` adds fixed hills [{ x, y, height, spread }] in the canvas's own pixels, or
+// [{ anchor, height, spread }] to raise one under the centre of an element (a ref), wherever
+// the layout puts it; `cell` is the grid spacing; `maxDpr` caps the backing resolution. Sizes
+// come from the layout box (clientWidth), so a CSS-scaled canvas keeps its own coordinates,
+// and pointer positions are mapped back.
 export function ContourField({ className = "contour-field", peaks = [], cell = 12, maxDpr = 2 }) {
   const CELL = cell;
   const canvasRef = useRef(null);
@@ -69,6 +70,19 @@ export function ContourField({ className = "contour-field", peaks = [], cell = 1
     let visible = true;
     let raf = 0;
     const pointer = { x: -9999, y: -9999, tx: -9999, ty: -9999, k: 0, tk: 0 };
+    // Peaks in canvas pixels; anchored ones are re-measured whenever the layout may have moved.
+    let hills = [];
+    const placeHills = () => {
+      const box = canvas.getBoundingClientRect();
+      const sx = canvas.clientWidth / (box.width || 1), sy = canvas.clientHeight / (box.height || 1);
+      hills = peaks.flatMap((peak) => {
+        if (!peak.anchor) return [peak];
+        const el = peak.anchor.current;
+        if (!el) return [];
+        const r = el.getBoundingClientRect();
+        return [{ ...peak, x: (r.left + r.width / 2 - box.left) * sx, y: (r.top + r.height / 2 - box.top) * sy }];
+      });
+    };
 
     const readColors = () => {
       const { r, g, b, a } = toRgb(getComputedStyle(document.documentElement).getPropertyValue("--contour").trim() || "rgba(0,0,0,.1)");
@@ -81,10 +95,13 @@ export function ContourField({ className = "contour-field", peaks = [], cell = 1
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       cols = Math.ceil(width / CELL) + 1; rows = Math.ceil(height / CELL) + 1;
       field = new Float32Array(cols * rows);
+      placeHills();
     };
 
+    const anchored = peaks.some((peak) => peak.anchor);
     function draw(time) {
       const t = time / 1000;
+      if (anchored) placeHills(); // one rect read; keeps the hill under its element as fonts and layout settle
       // ease the hill toward the pointer
       pointer.x += (pointer.tx - pointer.x) * .12;
       pointer.y += (pointer.ty - pointer.y) * .12;
@@ -95,7 +112,9 @@ export function ContourField({ className = "contour-field", peaks = [], cell = 1
         for (let i = 0; i < cols; i++) {
           const x = i * CELL;
           let v = .8 * noiseA(x * .0021 + t * .014, y * .0021 - t * .01) + .2 * noiseB(x * .0052 - t * .02, y * .0052 + t * .016);
-          for (const peak of peaks) { const dx = x - peak.x, dy = y - peak.y; v += peak.height * Math.exp(-(dx * dx + dy * dy) / (2 * peak.spread * peak.spread)); }
+          // A peak takes over the ground near it and blends back out, so its rings are centred
+          // on it (added on top, the drifting slope would pull the summit sideways).
+          for (const peak of hills) { const dx = x - peak.x, dy = y - peak.y, w = Math.exp(-(dx * dx + dy * dy) / (2 * peak.spread * peak.spread)); v = v * (1 - w) + peak.height * w; }
           if (pointer.k > .001) { const dx = x - pointer.x, dy = y - pointer.y; v += pointer.k * HILL * Math.exp(-(dx * dx + dy * dy) / twoS2); }
           field[j * cols + i] = v;
         }
@@ -164,7 +183,7 @@ export function ContourField({ className = "contour-field", peaks = [], cell = 1
     sizeObserver.observe(canvas);
     const themeObserver = new MutationObserver(() => { readColors(); if (still) draw(0); });
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-    const viewObserver = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; if (visible) start(); });
+    const viewObserver = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; if (visible) { placeHills(); if (still) draw(0); start(); } });
     viewObserver.observe(canvas);
     const onVisibility = () => { if (!document.hidden) start(); };
     document.addEventListener("visibilitychange", onVisibility);

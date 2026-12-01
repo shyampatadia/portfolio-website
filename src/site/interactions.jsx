@@ -143,15 +143,16 @@ export function useGlide(group) {
 }
 
 // Headings rise into place word by word from behind an invisible edge. Plays once when the
-// heading mounts (or, with `inView`, when it first scrolls into view).
+// heading mounts (or, with `inView`, when it first scrolls into view). `renderWord` can swap a
+// word for something richer (the hero's name); the heading keeps `text` as its label.
 const wordList = { hidden: {}, shown: (delay = 0) => ({ transition: { staggerChildren: .045, delayChildren: delay } }) };
 const wordRise = { hidden: { y: "108%" }, shown: { y: "0%", transition: { duration: .8, ease: EASE } } };
-export function WordReveal({ as = "h1", text, delay = 0, inView = false, ...props }) {
+export function WordReveal({ as = "h1", text, delay = 0, inView = false, renderWord, ...props }) {
   const Tag = motion[as];
   const trigger = inView ? { whileInView: "shown", viewport: { once: true, margin: "0px 0px -10% 0px" } } : { animate: "shown" };
   const words = String(text).split(" ");
   return <Tag aria-label={text} variants={wordList} custom={delay} initial="hidden" {...trigger} {...props}>
-    {words.map((word, i) => <Fragment key={i}><span className="word-mask" aria-hidden="true"><motion.span className="word" variants={wordRise}>{word}</motion.span></span>{i < words.length - 1 ? " " : null}</Fragment>)}
+    {words.map((word, i) => <Fragment key={i}><span className="word-mask" aria-hidden="true"><motion.span className="word" variants={wordRise}>{renderWord ? renderWord(word, i) : word}</motion.span></span>{i < words.length - 1 ? " " : null}</Fragment>)}
   </Tag>;
 }
 
