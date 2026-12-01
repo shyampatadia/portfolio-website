@@ -154,6 +154,10 @@ main:focus { outline: none; }
 .plain-list li::before { content: ""; position: absolute; left: 2px; top: .72em; width: 5px; height: 5px; border-radius: 50%; background: var(--ember); }
 .tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; list-style: none; }
 .tools li { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 8px; font-size: var(--fs-sm); background: var(--paper-2); border: 1px solid var(--line); border-radius: 6px; }
+/* A chip that leads to the skills map: the whole chip is the button. */
+.tools li:has(> .tool-link) { padding: 0; transition: border-color var(--dur-fast) var(--ease-out); }
+.tools li:has(> .tool-link:hover) { border-color: var(--ember); }
+.tool-link { display: inline-flex; align-items: center; gap: inherit; padding: 6px 12px 6px 8px; border: 0; border-radius: inherit; background: none; font: inherit; color: inherit; cursor: pointer; }
 /* SkillIcon carries Tailwind classes this page does not load; size and frame it here. */
 .tool-icon { display: inline-flex; align-items: center; justify-content: center; overflow: hidden; width: 20px; height: 20px; flex-shrink: 0; border-radius: 5px; background: oklch(27% .045 165 / .1); color: var(--ink); font-size: 8.5px; font-weight: 700; letter-spacing: -.02em; }
 .tool-icon:has(img) { background: none; border-radius: 4px; }
@@ -197,6 +201,16 @@ main:focus { outline: none; }
 .word-mask { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: .12em; margin-bottom: -.12em; }
 .word { display: inline-block; }
 .hero-copy h1 { font-size: var(--fs-2xl); letter-spacing: -.035em; line-height: 1; }
+/* NameRoll: the three spellings share one cell; the one leaving rises out, the next rises in.
+   Hindi and Gujarati get Hind / Hind Vadodara and no negative tracking, which breaks the
+   joined letterforms. */
+.name-roll { display: inline-grid; justify-items: start; vertical-align: top; cursor: default; }
+.name-roll-item { grid-area: 1 / 1; opacity: 0; transform: translateY(60%); transition: transform .7s var(--ease-out), opacity .5s var(--ease-out); }
+.name-roll-item[data-shown] { opacity: 1; transform: none; }
+.name-roll-item[data-left]:not([data-shown]) { transform: translateY(-60%); }
+:is(.name-roll-item, .languages) [lang="hi"] { font-family: "Hind", var(--font); letter-spacing: 0; }
+:is(.name-roll-item, .languages) [lang="gu"] { font-family: "Hind Vadodara", var(--font); letter-spacing: 0; }
+@media (prefers-reduced-motion: reduce) { .name-roll-item { transition: none; } }
 .hero-role { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 14px; font-size: var(--fs-sm); color: var(--muted); }
 .hero-role svg { color: var(--ember-ink); }
 .hero-intro { margin-top: 28px; max-width: 34em; font-size: var(--fs-lg); line-height: 1.6; color: var(--ink-2); }
@@ -231,6 +245,27 @@ main:focus { outline: none; }
 .facts { display: grid; gap: 18px; align-content: start; }
 .facts dt { font-size: var(--fs-xs); color: var(--muted); }
 .facts dd { margin-top: 2px; }
+/* The last row of "A little more about me": the bookshelf, full width under a dashed rule.
+   ShelfFan turns the covers around a point well below them, like a hand of cards; hover opens
+   the hand, and the cover under the pointer rises out of it. */
+.shelf-band { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: clamp(32px, 6vw, 88px); margin-top: 8px; padding-top: 36px; border-top: 1px dashed var(--line-strong); }
+.shelf-fan { position: relative; width: 430px; height: 210px; padding: 0; border: 0; background: none; cursor: pointer; }
+.shelf-fan > span { position: absolute; left: 50%; bottom: 6px; width: 100px; aspect-ratio: 2 / 3; margin-left: -50px; overflow: hidden; border-radius: 2px 5px 5px 2px; background: var(--sunk); box-shadow: 0 14px 26px -12px oklch(20% .03 165 / .55), 0 0 0 1px oklch(20% .03 165 / .08); transform-origin: 50% 190%; transform: rotate(calc(var(--i) * 10deg)); transition: transform .6s var(--ease-out); }
+.shelf-fan img, .shelf-fan .book-plain { display: block; width: 100%; height: 100%; object-fit: cover; }
+.shelf-fan:hover > span, .shelf-fan:focus-visible > span { transform: rotate(calc(var(--i) * 12.5deg)) translateY(-6px); }
+.shelf-fan > span:hover { transform: rotate(calc(var(--i) * 12.5deg)) translateY(-22px); }
+.shelf-band-text { display: grid; justify-items: start; gap: 12px; }
+.shelf-band-line { max-width: 26ch; font-size: var(--fs-xl); font-weight: 600; line-height: 1.2; letter-spacing: -.02em; text-wrap: balance; }
+/* The languages fact, each in its own script. */
+.languages { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 0; }
+.languages > span + span::before { content: "·"; margin: 0 9px; font-family: var(--font); color: var(--muted); }
+@media (max-width: 900px) {
+  .shelf-band { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; }
+  .shelf-band-text { justify-items: center; }
+  .shelf-fan { width: min(100%, 340px); height: 180px; }
+  .shelf-fan > span { width: 84px; margin-left: -42px; transform: rotate(calc(var(--i) * 8.5deg)); }
+  .shelf-fan:hover > span { transform: rotate(calc(var(--i) * 10deg)) translateY(-6px); }
+}
 
 /* Figures: each project's result, drawn */
 .fig-art { padding: 14px 14px 10px; background: var(--paper-2); border: 1px solid var(--line); border-radius: 6px; }
@@ -330,8 +365,8 @@ main:focus { outline: none; }
 .exp-year .sliding-number { display: inline-flex; }
 .exp-now { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; min-height: 64px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
 .exp-now img { height: 40px; width: auto; max-width: 92px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: oklch(99.2% .003 120); object-fit: contain; }
-.exp-now strong { display: block; font-size: var(--fs-base); line-height: 1.3; }
-.exp-now span { display: block; margin-top: 2px; font-size: var(--fs-xs); color: var(--muted); }
+.exp-now strong { display: block; font-size: var(--fs-base); line-height: 1.3; text-wrap: balance; }
+.exp-now span { display: block; margin-top: 2px; font-size: var(--fs-xs); color: var(--muted); text-wrap: balance; }
 .exp-index { display: grid; gap: 2px; list-style: none; }
 .exp-index button { position: relative; isolation: isolate; display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; align-items: baseline; width: 100%; padding: 8px 12px; border: 0; border-radius: 10px; background: none; text-align: left; font-size: var(--fs-sm); color: var(--muted); transition: color var(--dur-fast) var(--ease-out); }
 .exp-index button:hover { color: var(--ink); }
@@ -340,12 +375,23 @@ main:focus { outline: none; }
 .exp-index button[aria-current] .exp-index-year { color: var(--ember-ink); }
 .exp-index-pill { position: absolute; inset: 0; z-index: -1; border-radius: 10px; background: var(--sunk); }
 .exp-layout .stop { transition: opacity var(--dur-base) var(--ease-out); }
-.exp-layout .stop-role:not([data-active]) { opacity: .62; }
+/* Stepped back, not faded: at .8 even the muted dates keep AA contrast in both themes. */
+.exp-layout .stop-role:not([data-active]) { opacity: .8; }
 .exp-layout .stop[data-active] .role-card { border-color: var(--line-strong); box-shadow: 0 24px 60px -28px oklch(20% .03 165 / .35); }
+/* Below 1024px the panel gives way to ExperienceStrip: one row of chips pinned under the
+   header, edge to edge, scrolling sideways, its ends faded so the overflow shows. */
+.exp-strip { display: none; }
 @media (max-width: 1023px) {
   .exp-layout { grid-template-columns: minmax(0, 1fr); }
   .exp-hud { display: none; }
   .exp-layout .stop-role:not([data-active]) { opacity: 1; }
+  .exp-strip { position: sticky; top: 64px; z-index: 10; display: block; margin: 16px calc(-1 * var(--gutter)) 0; background: var(--paper); border-bottom: 1px solid var(--line); }
+  .exp-strip ol { position: relative; display: flex; gap: 6px; overflow-x: auto; padding: 6px var(--gutter); list-style: none; scrollbar-width: none; mask-image: linear-gradient(90deg, transparent, black var(--gutter), black calc(100% - 36px), transparent); }
+  .exp-strip ol::-webkit-scrollbar { display: none; }
+  .exp-strip button { display: inline-flex; align-items: baseline; gap: 8px; min-height: 40px; padding: 9px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper-2); font-size: var(--fs-sm); line-height: 1.2; white-space: nowrap; color: var(--muted); transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+  .exp-strip button[aria-current] { border-color: var(--line-strong); background: var(--sunk); font-weight: 600; color: var(--ink); }
+  .exp-strip button[aria-current] .exp-index-year { color: var(--ember-ink); }
+  .exp-strip + .journey { margin-top: 24px; }
 }
 /* Too narrow for the stack beside the text: it moves under it, after a dashed rule. */
 @media (max-width: 1180px) {
@@ -377,7 +423,7 @@ main:focus { outline: none; }
 
 /* Education: Mumbai to Worcester. A tall stage whose inner row sticks under the header while
    the scroll turns the globe (journey-globe.jsx) and swaps the chapters, which share one cell. */
-.journey-stage { position: relative; height: 260vh; margin-top: 8px; }
+.journey-stage { position: relative; height: 215vh; margin-top: 8px; }
 .journey-sticky { position: sticky; top: 64px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: center; gap: 40px; height: calc(100vh - 64px); }
 .journey-copy { display: grid; gap: 36px; }
 .journey-chapters { display: grid; }
@@ -389,7 +435,7 @@ main:focus { outline: none; }
 .journey-distance > span:first-child { margin-right: 4px; font-size: var(--fs-xl); font-weight: 600; letter-spacing: -.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
 .journey-globe { display: block; width: 100%; height: min(74vh, 660px); }
 @media (max-width: 900px) {
-  .journey-stage { height: 230vh; }
+  .journey-stage { height: 195vh; }
   .journey-sticky { grid-template-columns: minmax(0, 1fr); align-content: center; gap: 8px; }
   .journey-globe { order: -1; height: 44vh; }
   .journey-copy { gap: 16px; }
@@ -477,9 +523,28 @@ main:focus { outline: none; }
 .status-block h2 { font-size: var(--fs-lg); }
 .status-block p { margin-top: 6px; font-size: var(--fs-sm); color: var(--muted); }
 
-/* Footer */
-.site-footer { margin-top: clamp(56px, 7vw, 88px); border-top: 1px solid var(--line); }
-.footer-inner { padding-block: 40px 48px; }
+/* Footer: the edge of the map (Footer in Site.jsx). Live contour lines fade in from the top and
+   stay faint behind the words; one hill rises under the pin for where I am. The pin sends out
+   a slow ring, like a marker on a live map. */
+.site-footer { position: relative; isolation: isolate; overflow: hidden; margin-top: clamp(56px, 7vw, 88px); border-top: 1px solid var(--line); }
+.footer-field { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, black 40%, black 70%, transparent), linear-gradient(to right, rgb(0 0 0 / .35) 15%, black 60%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to bottom, transparent, black 40%, black 70%, transparent), linear-gradient(to right, rgb(0 0 0 / .35) 15%, black 60%);
+  mask-composite: intersect;
+}
+.footer-inner { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 28px 48px; min-height: 260px; padding-block: 48px 56px; }
+.here-now { display: flex; align-items: center; gap: 16px; margin-right: clamp(0px, 8vw, 120px); }
+.here-now strong { display: block; font-size: var(--fs-sm); line-height: 1.3; }
+.here-now strong + span { display: block; font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.here-pin { position: relative; flex: none; width: 14px; height: 14px; border: 2px solid var(--paper); border-radius: 50%; background: var(--ember); box-shadow: 0 0 0 5px var(--ember-soft); }
+.here-pin::after { content: ""; position: absolute; inset: -2px; border: 1.5px solid var(--ember); border-radius: 50%; opacity: 0; animation: here-ping 3.2s var(--ease-out) infinite; }
+@keyframes here-ping { 0% { opacity: .7; transform: scale(1); } 70%, 100% { opacity: 0; transform: scale(3.4); } }
+@media (prefers-reduced-motion: reduce) { .here-pin::after { animation: none; } }
+@media (max-width: 900px) {
+  .footer-inner { grid-template-columns: minmax(0, 1fr); align-items: start; min-height: 0; }
+  .here-now { margin: 4px 0 0 4px; }
+}
 .signoff { max-width: 32ch; font-size: var(--fs-lg); font-weight: 500; line-height: 1.4; }
 .footer-links { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-top: 16px; }
 .footer-links a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: var(--fs-sm); font-weight: 500; text-decoration: none; }
@@ -504,6 +569,8 @@ main:focus { outline: none; }
   .portrait { width: 132px; }
   .identity-name { display: none; }
   .school { padding: 18px; }
+  .school-head { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .school-logo { height: 40px; max-width: 140px; padding: 6px 10px; }
   .stack-card { padding: 22px 18px 24px; border-radius: 18px; }
   .stop { grid-template-columns: 20px minmax(0, 1fr); column-gap: 14px; }
   .journey-rail { left: 9px; }
@@ -513,6 +580,8 @@ main:focus { outline: none; }
   .degree-stop .text-link { margin-left: 0; }
   .role-stack .tools { gap: 6px; }
   .role-stack .tools li { gap: 6px; padding: 4px 10px 4px 6px; font-size: var(--fs-xs); }
+  .role-stack .tools li:has(> .tool-link) { padding: 0; }
+  .role-stack .tool-link { padding: 4px 10px 4px 6px; }
   .role-stack .tool-icon { width: 16px; height: 16px; }
   /* Logo above the name, so a long name gets the full width. */
   .org-head { flex-direction: column; align-items: flex-start; gap: 10px; }
@@ -616,10 +685,29 @@ main:focus { outline: none; }
 .isle-tally { min-width: 28px; padding: 2px 8px; border-radius: 999px; background: var(--sunk); font-size: var(--fs-xs); font-weight: 600; text-align: center; color: var(--muted); }
 .isle-list li[data-open] .isle-tally { background: var(--ink); color: var(--paper); }
 .isle-tools { overflow: hidden; }
-.isle-tools ul { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 4px 12px 12px; list-style: none; }
-.isle-tools li { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px 5px 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); font-size: var(--fs-sm); cursor: default; transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out); }
-.isle-tools li:hover { border-color: var(--ember); background: var(--paper-2); }
+.isle-tools > ul { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 4px 12px 12px; list-style: none; }
+.isle-tools > ul > li { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px 5px 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); font-size: var(--fs-sm); cursor: default; transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out); }
+.isle-tools > ul > li:hover { border-color: var(--ember); background: var(--paper-2); }
 .isle-tools .tool-icon { width: 20px; height: 20px; }
+/* Trails (see skill-globe.jsx): an ember dot marks a tool used in work on this site, on its chip
+   and on its pin, like a map symbol; the legend says what the dot means. Picking the tool opens
+   the card of places it leads to. */
+.trail-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--ember); }
+.isle-tools > ul > li[data-trail] { padding: 0; }
+.isle-tools > ul > li[data-trail] button { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px 5px 6px; border: 0; border-radius: inherit; background: none; font: inherit; color: inherit; cursor: pointer; }
+.isle-tools > ul > li[data-trail] button::after { content: ""; width: 6px; height: 6px; margin-left: 1px; border-radius: 50%; background: var(--ember); }
+.isle-tools > ul > li:has(> button[aria-pressed="true"]) { border-color: var(--ember); background: var(--sunk); font-weight: 600; }
+.isle-legend { display: flex; align-items: flex-start; gap: 8px; padding: 0 4px 4px 14px; font-size: var(--fs-xs); line-height: 1.5; color: var(--muted); }
+.isle-legend .trail-dot { margin-top: .55em; }
+.isle-trail { margin: 12px 4px 14px 12px; padding: 12px 8px 8px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--paper-2); }
+.isle-trail-head { padding: 0 8px 6px; font-size: var(--fs-sm); font-weight: 600; }
+.isle-trail ul { display: grid; gap: 2px; padding: 0; list-style: none; }
+.isle-trail button { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px; border: 0; border-radius: 10px; background: none; text-align: left; font-size: var(--fs-sm); color: var(--ink); cursor: pointer; transition: background-color var(--dur-fast) var(--ease-out); }
+.isle-trail button:hover { background: var(--sunk); }
+.isle-trail button svg { color: var(--ember-ink); transition: translate var(--dur-fast) var(--ease-out); }
+.isle-trail button:hover svg { translate: 3px 0; }
+.isle-trail-kind { font-size: var(--fs-xs); color: var(--muted); }
+.isle-trail-name { font-weight: 600; }
 
 .isle-stage { position: relative; min-height: 640px; overflow: hidden; touch-action: pan-y; cursor: grab; -webkit-user-select: none; user-select: none; background: radial-gradient(circle at 50% 45%, var(--paper) 0%, var(--paper-2) 70%); }
 .isle-stage[data-dragging] { cursor: grabbing !important; }
@@ -634,6 +722,8 @@ main:focus { outline: none; }
 .isle-tool-name { position: absolute; top: calc(100% + 6px); left: 50%; padding: 3px 9px; border-radius: 999px; background: var(--ink); font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--paper); opacity: 0; translate: -50% -4px; pointer-events: none; transition: opacity var(--dur-fast) var(--ease-out), translate var(--dur-fast) var(--ease-out); }
 .isle-tool:hover, .isle-tool[data-hot] { z-index: 2; border-color: var(--ember); box-shadow: 0 0 0 4px color-mix(in oklch, var(--ember) 22%, transparent), 0 8px 20px oklch(20% .03 165 / .2); }
 .isle-tool:hover .isle-tool-name, .isle-tool[data-hot] .isle-tool-name { opacity: 1; translate: -50% 0; }
+.isle-tool[data-trail] { cursor: pointer; }
+.isle-tool[data-trail]::after { content: ""; position: absolute; top: -2px; right: -2px; width: 11px; height: 11px; border: 2px solid var(--paper); border-radius: 50%; background: var(--ember); }
 .isle-back { position: absolute; top: 16px; left: 16px; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in oklch, var(--paper) 88%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); font-size: var(--fs-sm); font-weight: 600; color: var(--ink); cursor: pointer; }
 .isle-back:hover { border-color: var(--line-strong); }
 .isle-cue { position: absolute; bottom: 18px; left: 50%; padding: 7px 14px; border-radius: 999px; background: color-mix(in oklch, var(--ink) 84%, transparent); font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; color: var(--paper); translate: -50% 0; pointer-events: none; }
