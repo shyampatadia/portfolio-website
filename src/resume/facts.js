@@ -44,7 +44,7 @@ export const sections = [
     items: [
       {
         key: "masters", title: "M.S. in Data Science", place: "Worcester Polytechnic Institute", dates: "Aug 2025 to May 2027 (expected)",
-        uses: ["Python", "PyTorch", "Flask", "Next.js", "REST APIs", "SLURM"], // what its six projects used
+        uses: ["Python", "PyTorch", "Flask", "Next.js", "REST APIs", "SLURM"], // what its eight projects used
         points: ["GPA 4.00 of 4.00. Coursework includes statistical methods for machine learning, computational statistics, big data analytics and management, natural language processing, machine learning operations, and responsible artificial intelligence."],
       },
       {
@@ -56,6 +56,8 @@ export const sections = [
   {
     title: "Projects",
     items: [
+      { key: "secalign", title: "Quantization of a Prompt-Injection Defense", fact: "Team of five, one 8B model", dates: "Oct to Dec 2026", uses: ["Python", "PyTorch", "SLURM"], points: ["A team study of Meta-SecAlign-8B at 8, 4, and about 1 bit per weight, scored on 14,042 MMLU questions and 120 matched prompt-injection cases. INT8 reduced peak scoring memory by 42.5%, with a change in accuracy of -0.39 points (95% interval, -0.93 to 0.09). At about 1 bit the model followed 0 embedded requests, but also only 1 of 120 trusted ones."] },
+      { key: "tapereader", title: "Language-Model Trading Agent", fact: "Paper account, one live week", dates: "Oct to Nov 2026", uses: ["Python", "PyTorch"], points: ["Qwen2.5-1.5B with a LoRA adapter accepts or declines trades proposed by a fixed rule. On held-out dates it reproduced 94% of the rule’s trades. In one live week on a paper account (12 trades, two closed by hand) the account changed by -1.43%. In a 20-day backtest it performed below the rule alone."] },
       { key: "driver-verif", title: "Driver Verification from GPS Trajectories", fact: "88.6% on 100 unseen drivers", dates: "Apr 2026", uses: ["Python", "PyTorch", "SLURM"], points: ["A Siamese convolutional and Transformer network, trained on 150,000 trajectory pairs, judges whether two trips share a driver. Test accuracy on 100 unseen drivers: 88.6%."] },
       { key: "spgd", title: "Steepest Perturbed Gradient Descent", fact: "3.78 points over control, three runs", dates: "Apr 2026", uses: ["Python", "PyTorch"], points: ["Five optimizers compared under paired seeds. On CIFAR-10 the method exceeded a random-perturbation control by a mean of 3.78 percentage points over three runs. Adam remained strongest on well-conditioned problems."] },
       { key: "param-golf", title: "Ablation Study of Language Models under 16 MB", fact: "46 controlled experiments", dates: "Apr 2026", uses: ["Python", "PyTorch"], points: ["46 controlled experiments on small Transformer models. INT8 quantization preserved more quality than INT6 or INT4. Lowest loss within the limit: 1.2147 bits per byte."] },

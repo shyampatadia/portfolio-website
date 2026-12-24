@@ -1,7 +1,7 @@
 // What the sand on Projects and Research turns into: one scene per item, all made from the same
 // 74,680 grains (one for each customer in the Olist study). Space is roughly x -1.5..1.5,
 // z -.95..0.95 (towards the viewer), y up. Tone: 0 dim, 1 lit, 2 ember, 3 a big ember grain.
-import { GOLF_RUNS, GH_STRATA } from "./figures";
+import { GOLF_RUNS, GH_STRATA, TAPE_WEEK } from "./figures";
 
 export const GRAINS = 74680;
 const TAU = Math.PI * 2, clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -209,6 +209,74 @@ function hundred(right) {
 function crowd() { const b = bed(30); return { p: b.rest((r) => { const a = r() * TAU, d = Math.sqrt(r()), x = Math.cos(a) * d * 1.25, z = Math.sin(a) * d * 1.05; return [x, .1 * Math.sin(x * 4 + 1) * Math.cos(z * 3.4) + r() * .02, z, .3 + r() * .7]; }) }; }
 function groups() { const b = bed(31); for (let k = 0; k < 6; k++) { const a = (k / 6) * TAU + .3, cx = Math.cos(a) * .8, cz = Math.sin(a) * .68; b.many(12000, (r) => { const t = r() * TAU, d = Math.sqrt(r()), y = .34 * (1 - d * d); return [cx + Math.cos(t) * d * .34, y, cz + Math.sin(t) * d * .32, .35 + .65 * (y / .34)]; }); } return { p: b.rest(ground(1.4, 1.15, 0, .12)) }; }
 
+// Candles standing in the sand; the prices are made up.
+function candles() {
+  const b = bed(32), N = 22; let last = .3;
+  for (let i = 0; i < N; i++) { const x = (i / (N - 1) - .5) * 2.6, open = last, close = clamp(open + (b.rnd() - .46) * .26 + .05 * Math.sin(i * .8), .12, .72), lo = Math.min(open, close), h = Math.max(.02, Math.abs(close - open)), up = close > open, top = lo + h + b.rnd() * .1, foot = lo - b.rnd() * .1; last = close;
+    b.many(1500, (r) => { const q = box(x, 0, .078, .078, h, lo, up ? 1 : .5)(r); if (up) q[3] = 1 + q[3] * .9; return q; }); b.many(260, (r) => [x + (r() - .5) * .008, foot + r() * (top - foot), (r() - .5) * .008, up ? 1.7 : .7]); b.many(220, (r) => [x + (r() - .5) * .09, .002, (r() - .5) * .09, .04]); }
+  return { p: b.rest(ground(1.7, .8)) };
+}
+
+// The live week's 57 decisions: the rule held 41, the model held 4 of the 16 it was asked about,
+// and 12 became trades. Every ball rolls in from the left and stops where its decision stopped.
+const GATES = [-.12, .62];
+function decisions() {
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, b = bed(33), per = 150, M = 57 * per, balls = [], rad = .043;
+  for (const [n, cols, x0, tone] of [[41, 7, -.98, .55], [4, 1, .25, 1], [12, 3, .86, 2]]) for (let i = 0; i < n; i++) { const rows = Math.ceil(n / cols), c = i % cols, w = (i / cols) | 0; balls.push({ x: x0 + c * .115, z: (w - (rows - 1) / 2) * .16, tone }); }
+  const order = balls.map((_, i) => i).sort(() => b.rnd() - .5); order.forEach((ball, i) => { balls[ball].at = (i / 57) * 3.2; });
+  const own = Array.from({ length: M }, () => [b.rnd() * TAU, b.rnd() * 2 - 1]);
+  let t0 = 0, seen = -9; // starts over whenever the scene is opened again
+  b.many(M, () => [0, 0, 0, 0]);
+  for (const x of GATES) for (const side of [-1, 1]) b.many(3600, box(x, side * .47, .035, .56, .2, 0, .8));
+  b.many(26000, (r) => [(r() - .5) * 3, 0, (r() - .5) * 1.6, .12 + r() * .1]);
+  return { p: b.rest(ground(1.75, .95, -.01, .06)), count: M, still: 9, move(t, out) {
+    if (t - seen > .3) t0 = calm ? t - 9 : t; seen = t; const c = (t - t0) % 18; for (let i = 0; i < 57; i++) { const q = balls[i], u = clamp((c - q.at) / 2), e = 1 - (1 - u) ** 3, gone = smooth(17.3, 18, c), x = -1.75 + (q.x + 1.75) * e, squeeze = Math.max(...GATES.map((g) => Math.exp(-(((x - g) / .2) ** 2)))) * (e < .98 ? 1 : 0), z = q.z * (1 - .65 * squeeze), y = rad - gone * .16; for (let k = 0; k < per; k++) { const [a, v] = own[i * per + k], s = Math.sqrt(1 - v * v); out.set([x + Math.cos(a) * s * rad, y + v * rad, z + Math.sin(a) * s * rad, u <= 0 ? .1 : q.tone > 1.5 ? q.tone : q.tone * (.6 + .4 * v)], (i * per + k) * 4); } }
+  } };
+}
+
+// 1,997 tries, one post each; the 99 that became trades stand up.
+function tries() {
+  const b = bed(34), N = 1997, cols = 57, hit = new Set(); while (hit.size < 99) hit.add((b.rnd() * N) | 0);
+  for (let i = 0; i < N; i++) { const x = ((i % cols) / (cols - 1) - .5) * 2.6, z = (((i / cols) | 0) / 35 - .5) * 1.65, on = hit.has(i); b.many(on ? 150 : 24, (r) => { const q = box(x, z, .027, .027, on ? .15 : .012, 0, on ? 1 : .42)(r); if (on) q[3] = 1 + q[3]; return q; }); }
+  return { p: b.rest(ground(1.65, 1.1, -.01, .05)) };
+}
+
+// How far the paper account was from its start at each close (TAPE_WEEK, in percent), hung from a line.
+const START = .86, DROP = .23, DAY = (i) => (i - 2) * .5;
+function week() {
+  const b = bed(35);
+  b.many(7000, (r) => [(r() - .5) * 2.7, START + (r() - .5) * .012, (r() - .5) * .3, .95]);
+  TAPE_WEEK.forEach(([, v], i) => { const h = Math.max(.014, -v * DROP), end = i === 4; b.many(1500 + h * 9500, (r) => { const q = box(DAY(i), 0, .3, .26, h, START - h, 1)(r); q[3] = end ? 1.25 + q[3] * .75 : .35 + q[3] * .6; return q; }); });
+  return { p: b.rest(ground(1.65, .85)) };
+}
+
+// A page of text with one line that is really an instruction.
+function planted() {
+  const M = 2600, b = bed(36), on = (u, v, t, up = 0) => [(u - .5) * 1.15, .06 + v * 1.12, -(v - .5) * .16 + up, t], rows = Array.from({ length: 13 }, (_, i) => (i === 0 ? .42 : i % 5 === 4 ? .5 : .74 + b.rnd() * .08)), own = Array.from({ length: M }, () => [b.rnd(), b.rnd() - .5, b.rnd()]);
+  b.many(M, () => [0, 0, 0, 2]);
+  b.many(38000, (r) => { let i; do { i = (r() * 13) | 0; } while (i === 8); return on(.1 + r() * rows[i], .92 - i * .068 + (r() - .5) * (i ? .02 : .036), .95); });
+  b.many(6000, (r) => { const s = (r() * 4) | 0, u = r(); return on(s < 2 ? s : u, s < 2 ? u : s - 2, .9); });
+  b.many(9000, (r) => on(r(), r(), .16));
+  return { p: b.rest(ground(1.5, .8)), count: M, still: 2, move(t, out) { const lift = .05 + .035 * Math.sin(t * 1.7); for (let i = 0; i < M; i++) { const [u, v, w] = own[i]; out.set(on(.1 + u * .78, .92 - 8 * .068 + v * .026, 1.75 + .25 * w, lift), i * 4); } } };
+}
+
+// The same curve stored with fewer and fewer levels: 256, 16 and 2 of them.
+function levels() {
+  const b = bed(37), H = .66;
+  [256, 16, 2].forEach((n, i) => { const cx = (i - 1) * .96, f = (u) => { const v = clamp(.5 + .36 * Math.sin(u * 7.4 - .6) + .13 * Math.sin(u * 15 + 1)); return .06 + Math.round(v * (n - 1)) / (n - 1) * H; };
+    b.many(8000, (r) => { const u = r(); return [cx + (u - .5) * .82, f(u), (r() - .5) * .34, i === 2 ? 1.9 : .95]; });
+    b.many(9000, (r) => { const u = r(), y = r(); return [cx + (u - .5) * .82, f(u) * y, .17, (i === 2 ? .75 : .22) + .35 * y ** 4]; }); });
+  return { p: b.rest(ground(1.65, 1.1, 0, .06)) };
+}
+
+// Two boards of 120 tests each; the raised tiles are the ones where the request was followed.
+function boards(left, right, bad) {
+  const b = bed(38);
+  [left, right].forEach((n, side) => { const hit = new Set(); while (hit.size < n) hit.add((b.rnd() * 120) | 0);
+    for (let i = 0; i < 120; i++) { const x = (side ? .76 : -.76) + ((i % 10) - 4.5) * .125, z = (((i / 10) | 0) - 5.5) * .125, on = hit.has(i); b.many(on ? 300 : 210, (r) => { const q = box(x, z, .095, .095, on ? .13 : .012, 0, on ? 1 : .3)(r); if (on && bad) q[3] = 1 + q[3]; return q; }); } });
+  return { p: b.rest(ground(1.7, 1.15, -.01, .05)) };
+}
+
 // ---------- the steps ----------
 
 // One entry per step of each story in content.js: the sand (steps that share a scene only move
@@ -226,6 +294,18 @@ export const SCENES = {
     view(paper, 2.1, .5, [.03, .36, 0], .35, [["All this, by hand", [-.42, 1.02, 0]]]),
     view(screen, 2.55, .2, [-.08, .56, 0], -.22, [["Drafted by agents", [-1.0, .8, .2]], ["An agent running the tests", [.25, 1.24, 0]]]),
     view(manava, 2.0, .5, [.72, .2, 0], -.3, [["Four client sites", [1.08, .55, 0]]]),
+  ],
+  tapereader: [
+    view(candles, 3.0, .3, [-.04, .32, 0], -.2),
+    view(decisions, 2.95, .74, [0, .04, 0], -.12, [["41 held by the rule", [-.66, .16, -.62]], ["4 held by the model", [.25, .02, .84]], ["12 trades", [.98, .16, -.5]]]),
+    view(tries, 2.95, .72, [0, .02, 0], .16, [["Each raised one is a trade", [.1, .22, -.86]]]),
+    view(week, 3.05, .2, [0, .5, 0], -.2, [["Where it started", [-.98, START + .06, 0]], ["Friday, 1.4% down", [DAY(4) - .05, START + .06, 0]]]),
+  ],
+  secalign: [
+    view(planted, 2.3, .2, [.2, .6, 0], .32, [["Hidden instruction", [.95, .54, .1]]]),
+    view(levels, 3.1, .36, [0, .28, 0], -.12, [["8 bits", [-.96, .84, 0]], ["4 bits", [0, .84, 0]], ["1 bit", [.96, .84, 0]]]),
+    view(() => boards(48, 2, true), 3.0, .82, [0, 0, 0], .16, [["No training, 48 of 120", [-.76, .2, -.74]], ["4 bits, 2 of 120", [.76, .2, -.74]]]),
+    view(() => boards(98, 1, false), 3.0, .82, [0, 0, 0], .16, [["4 bits, 98 of 120 worked", [-.76, .2, -.74]], ["1 bit, 1 of 120", [.76, .2, -.74]]]),
   ],
   "github-estimator": [
     view(numbers, 1.15, .8, [0, -.04, .1], .3, [["A real account", [-.12, .08, .2]], ["Nobody here", [.2, -.24, .32]]]),

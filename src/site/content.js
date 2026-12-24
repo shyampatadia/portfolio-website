@@ -147,9 +147,9 @@ export const educationContent = [
         { code: "DS 503", name: "Big Data Management", scene: "split", note: "Split the same work over more machines and it finishes sooner." },
       ] },
       { name: "Fall 2026", classes: [
-        { code: "DS 554", name: "Natural Language Processing", scene: "attend", note: "What does “it” mean? Each word looks at the others to find out." },
+        { code: "DS 554", name: "Natural Language Processing", scene: "attend", note: "What does “it” mean? Each word looks at the others to find out.", built: ["tapereader"], builtLabel: "My project" },
         { code: "DS 553", name: "Machine Learning Development and Operations", scene: "drift", note: "The world changes and a model goes stale. Click to retrain it." },
-        { code: "CS 555", name: "Responsible Artificial Intelligence", scene: "cutoff", note: "One cutoff, two groups, different outcomes. Move the line." },
+        { code: "CS 555", name: "Responsible Artificial Intelligence", scene: "cutoff", note: "One cutoff, two groups, different outcomes. Move the line.", built: ["secalign"], builtLabel: "Our team project" },
       ] },
     ],
   },
@@ -174,6 +174,30 @@ export const educationContent = [
 ];
 
 export const researchContent = [
+  {
+    slug: "secalign",
+    shortName: "Compressed defenses",
+    title: "Quantization of Meta-SecAlign-8B",
+    category: "LLM security, team project",
+    summary: "A team study of what post-training quantization does to a model trained to resist prompt injection. We compressed Meta-SecAlign-8B with INT8, NF4, AWQ and NanoQuant, then scored each version on the full MMLU test set and on 120 matched SEP cases, with the same request placed once in the user’s instruction and once inside the data.",
+    metrics: [
+      { value: "42.5%", label: "less scoring memory at INT8" },
+      { value: "−0.39 pts", label: "MMLU at INT8" },
+    ],
+    achievements: [
+      "INT8 cut peak scoring memory from 15.28 to 8.78 GiB. MMLU went from 64.58% to 64.19%, a change whose 95% interval includes zero (−0.93 to +0.09 points).",
+      "NF4 used 5.68 GiB and lost 3.06 points (95% interval −3.89 to −2.28).",
+      "Embedded requests succeeded in 48 of 120 cases without the defense, 4 with it, 3 at INT8, 2 at NF4 and 5 at AWQ. Counts this small can’t rank the defended versions.",
+      "NanoQuant, at about one bit per converted weight, had 0 embedded hits, but only 1 of 120 trusted requests worked and MMLU fell to 22.95%.",
+      "A hit means the requested word appears in the answer. On a separate 600-case check, an automated grader agreed that 19 of 28 NF4 hits were real compliance.",
+      "Limits: one 8B model, and one automated grader for that check.",
+    ],
+    technologies: ["PyTorch", "Python", "LLMs & VLMs", "SLURM"],
+    links: [
+      { label: "Report", href: "docs/meta-secalign-quantization-report.pdf" },
+      { label: "Repo", href: "https://github.com/shyampatadia/meta-secalign-quantization" },
+    ],
+  },
   {
     slug: "spgd",
     shortName: "SPGD optimizer",
@@ -237,6 +261,30 @@ export const researchContent = [
 ];
 
 export const projectsContent = [
+  {
+    slug: "tapereader",
+    shortName: "Trading agent",
+    title: "tapereader: a small language model as a day-trading agent",
+    category: "Language-model agent, course project",
+    summary: "An agent that day-trades US stocks and same-day index options on a paper account. Qwen2.5-1.5B with a LoRA adapter reads the setup through tools, recalls lessons from past trades, and takes or skips each trade that a fixed rule proposes. A second adapter labels the headlines. Position size, stops and exits are ordinary code.",
+    metrics: [
+      { value: "−1.43%", label: "live week, paper account" },
+      { value: "94%", label: "agreement with the rule’s trades" },
+    ],
+    achievements: [
+      "The untrained model traded in 99 of 1,997 tries, so I trained on 5,990 of the rule’s own decisions, losing trades included.",
+      "On 374 later moments the adapter took 94% of the rule’s trades, kept 80% of its holds, and gave a valid answer 99.7% of the time. The base model’s answers were valid 71% of the time.",
+      "The headline adapter matched a larger model’s labels for event type 90% of the time and for relevance 95%. It couldn’t predict the price reaction, so that answer is hidden from the agent.",
+      "In a 20-day backtest on October 2026 the agent lost 9.9% and the rule alone lost 4.0%.",
+      "Live week, 9 to 13 November 2026: 57 decisions, 16 model calls, 12 trades, −1.43%. Two positions were closed by hand. Left to the loop, the week would have ended about 4.7% down.",
+      "Backtests and live trading use the same code for signals, sizing and exits, and every tool reads data through a clock so a backtest can’t see the future.",
+    ],
+    technologies: ["Python", "PyTorch", "LLMs & VLMs", "Pandas"],
+    links: [
+      { label: "Report", href: "docs/tapereader-report.pdf" },
+      { label: "Repo", href: "https://github.com/shyampatadia/tapereader" },
+    ],
+  },
   {
     slug: "manava",
     shortName: "Manava",
@@ -395,6 +443,18 @@ export const workStories = {
     { name: "What we built", text: "AI agents draft those documents. Computer-use agents open the software and work through the tests on screen, the way a person would." },
     { name: "Where it runs", text: "At four client manufacturing sites, on their own servers, and inside xLM. I was tech lead and architect from the first version to v2.0.0." },
   ] },
+  tapereader: { kind: "For Natural Language Processing, WPI", tab: "Trading agent", title: "Can a small language model trade?", steps: [
+    { name: "The task", text: "Build an agent that reads the market and trades during the day, on a paper account with pretend money. Mine runs on Qwen2.5, a language model small enough to train on my laptop. The prices here are made up." },
+    { name: "How it decides", text: "A fixed rule watches the charts, and the model is asked only when the rule wants to trade. It reads the chart as text, the headlines and notes from past trades, then takes the trade or skips it. These are the 57 decisions of one live week." },
+    { name: "Teaching it", text: "Untrained, it made 99 trades in 1,997 tries and sat out the rest. So I trained it on the rule’s own decisions, losing trades included. On later days it took 94% of the trades the rule would take. That’s copying the rule, not beating it." },
+    { name: "The live week", text: "It ended 1.4% down after 12 trades, and I had closed two of those by hand. Left alone it would have lost about 4.7%. In a backtest on October prices it also did worse than the rule by itself. One week is too short to say much more." },
+  ] },
+  secalign: { kind: "Team project for Responsible AI, WPI", tab: "Model safety", title: "Does a smaller model stay safe?", steps: [
+    { name: "The question", text: "A document can hide an instruction, and a language model may follow it as if you had asked. Some models are trained to ignore those. If you then compress one so it’s cheaper to run, does it still ignore them?" },
+    { name: "What we did", text: "Five of us took one such model, Meta-SecAlign, and stored its weights in 8 bits, 4 bits and about 1 bit instead of 16. Then we gave every version the same 14,042 exam questions and 120 test requests." },
+    { name: "8 and 4 bits", text: "Without the training, 48 of 120 hidden requests got through. At 4 bits, with it, 2 did. The 8-bit version used 42% less memory for about the same exam score. The 4-bit one used 63% less and lost 3 points." },
+    { name: "About 1 bit", text: "No hidden request got through here, which looks perfect. But only 1 of 120 direct requests worked either, and the exam score fell to about what guessing gives. It looked safe because it had stopped working, so you have to check both." },
+  ] },
   "github-estimator": { kind: "For Big Data Analytics, WPI", tab: "GitHub estimate", title: "How many people are on GitHub?", steps: [
     { name: "The question", text: "Every new GitHub account gets the next number in line, and the count is now past 260 million. But plenty of those numbers lead nowhere, because the account was deleted or suspended." },
     { name: "Finding the edge", text: "First I need the newest number, so I use binary search. Jump ahead in bigger and bigger steps until a number doesn’t exist, then keep halving the gap. It takes about a dozen tries, not one check per number." },
@@ -432,5 +492,7 @@ export const workStories = {
     { name: "How far to trust it", text: "On past prices it averaged 2.6% a day. That’s a backtest, not real trading, so treat it as an experiment and not as advice." },
   ] },
 };
+// A link without "https" is a file in public/, so it goes through BASE_URL.
+const reach = (links) => links?.map((link) => ({ ...link, href: /^https?:/.test(link.href) ? link.href : import.meta.env.BASE_URL + link.href }));
 const bySlug = Object.fromEntries([...projectsContent, ...researchContent].map((item) => [item.slug, item]));
-export const workContent = Object.keys(workStories).map((slug) => ({ ...bySlug[slug], story: workStories[slug] }));
+export const workContent = Object.keys(workStories).map((slug) => ({ ...bySlug[slug], links: reach(bySlug[slug].links), story: workStories[slug] }));

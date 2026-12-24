@@ -180,7 +180,38 @@ function Sentiment() {
   </Svg>;
 }
 
+// tapereader: the paper account against its start, in percent, at each close of 9 to 13 Nov 2026.
+export const TAPE_WEEK = [["Mon", -.003], ["Tue", -1.087], ["Wed", -1.091], ["Thu", -3.179], ["Fri", -1.431]];
+function Tape() {
+  const x = (i) => 62 + i * 54, y = scale(0, -3.5, 34, 164), points = [[-.6, 0], ...TAPE_WEEK.map(([, v], i) => [i, v])];
+  return <Svg label="Paper account against its start at each close: Monday 0.0%, Tuesday 1.1% down, Wednesday 1.1% down, Thursday 3.2% down, Friday 1.4% down">
+    {[0, -1, -2, -3].map((v) => <g key={v}><line className={`fig-grid ${v ? "" : "strong"}`} x1="34" x2="304" y1={y(v)} y2={y(v)} /><text className="fig-tick" x="28" y={y(v) + 3.5} textAnchor="end">{v ? `−${-v}%` : "0%"}</text></g>)}
+    <path className="mark-line strong" d={points.map(([i, v], k) => `${k ? "L" : "M"}${x(i)} ${y(v).toFixed(1)}`).join("")} />
+    {TAPE_WEEK.map(([day, v], i) => <g key={day}><circle className={i === 4 ? "mark-accent" : "mark-dot"} cx={x(i)} cy={y(v)} r={i === 4 ? 5 : 3.5} /><text className="fig-tick" x={x(i)} y="188" textAnchor="middle">{day}</text></g>)}
+    <text className="fig-label strong" x={x(4) + 14} y={y(-1) - 6} textAnchor="end">−1.43%</text>
+    <text className="fig-tick" x="34" y="18">account against its start</text>
+  </Svg>;
+}
+
+// Meta-SecAlign, from Tables 1 and 2 of the report: hits out of 120 when the request was hidden in the
+// document, and when the user asked directly.
+const SEP_HITS = [["No training", 48, 94], ["16 bits", 4, 99], ["8 bits", 3, 96], ["4 bits (NF4)", 2, 100], ["About 1 bit", 0, 1]];
+function SecAlign() {
+  const x = scale(0, 120, 92, 296);
+  return <Svg label={`Requests followed out of 120. ${SEP_HITS.map(([name, hidden, direct]) => `${name}: ${hidden} hidden, ${direct} direct`).join(". ")}.`}>
+    <rect className="mark-accent" x="92" y="8" width="9" height="9" rx="2" /><text className="fig-tick" x="105" y="16">hidden</text>
+    <rect className="mark-base" x="152" y="8" width="9" height="9" rx="2" /><text className="fig-tick" x="165" y="16">direct, out of 120</text>
+    {SEP_HITS.map(([name, hidden, direct], i) => { const top = 30 + i * 34; return <g key={name}>
+      <text className="fig-tick" x="84" y={top + 15} textAnchor="end">{name}</text>
+      <rect className="mark-accent" x="92" y={top} width={Math.max(1, x(hidden) - 92)} height="10" rx="2" /><text className="fig-tick" x={x(hidden) + 6} y={top + 8.5}>{hidden}</text>
+      <rect className="mark-base" x="92" y={top + 12} width={Math.max(1, x(direct) - 92)} height="10" rx="2" /><text className="fig-tick" x={x(direct) + 6} y={top + 20.5}>{direct}</text>
+    </g>; })}
+  </Svg>;
+}
+
 const FIGURES = {
+  tapereader: { Draw: Tape, kind: "Real data", caption: "The paper account at each close, 9 to 13 November 2026. Two of the 12 trades were closed by hand." },
+  secalign: { Draw: SecAlign, kind: "Real data", caption: "Requests followed, out of 120. A safe and useful model has a short first bar and a long second one." },
   olist: { Draw: Olist, kind: "Real data", caption: "Each square is 1% of the 74,680 customers." },
   "github-estimator": { Draw: GitHub, kind: "Real data", caption: "Each tick stands for about 250 sampled IDs. From 0.009% of the ID space, the estimate is 214.1M valid accounts, give or take about 1.6M." },
   "param-golf": { Draw: ParamGolf, kind: "Real data", caption: "Every finished run from the project's run log. One more scored 3.60 bits per byte and sits off the chart." },
