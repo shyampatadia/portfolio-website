@@ -1,4 +1,4 @@
-import { isAdminPath } from "@/utils/paths";
+import { isCounted } from "@/utils/visits";
 
 export const CLARITY_PROJECT_ID = "y83iybmxln";
 
@@ -8,7 +8,7 @@ export const CLARITY_PROJECT_ID = "y83iybmxln";
 // copy used by the vanilla pages.
 export function initClarity(projectId = CLARITY_PROJECT_ID) {
   if (typeof window === "undefined") return;
-  if (isAdminPath()) return;
+  if (!isCounted()) return; // not the admin, a local copy, or the owner's own browser
   if (window.clarity) return;
 
   (function (c, l, a, r, i, t, y) {

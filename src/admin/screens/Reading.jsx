@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Eye, EyeOff, ImagePlus, Loader2, Pencil, Plus, Star, Trash2 } from "lucide-react";
 
 import {
@@ -28,6 +28,7 @@ const EMPTY = {
   review: "",
   tags: "",
   cover_image_url: "",
+  date_finished: "",
   visible: true,
 };
 
@@ -42,11 +43,13 @@ function toForm(book) {
     review: book.review || "",
     tags: (book.tags || []).join(", "),
     cover_image_url: book.cover_image_url || "",
+    date_finished: book.date_finished || "",
     visible: book.visible !== false,
   };
 }
 
-export function Reading({ toast }) {
+// `openId` comes from the address (#/reading/<id>): the book to open for editing.
+export function Reading({ toast, openId }) {
   const [filter, setFilter] = useState("all");
   const [editing, setEditing] = useState(null); // null | "new" | book id
   const [form, setForm] = useState({ ...EMPTY });
@@ -69,6 +72,14 @@ export function Reading({ toast }) {
     if (!data) return [];
     return data.books.filter((book) => (filter === "all" ? true : book.status === filter));
   }, [data, filter]);
+
+  const opened = useRef(false);
+  useEffect(() => {
+    const book = !opened.current && openId && data?.books.find((item) => item.id === openId);
+    if (!book) return;
+    opened.current = true;
+    startEdit(book);
+  }, [data, openId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (status === "loading") {
     return (
@@ -130,6 +141,7 @@ export function Reading({ toast }) {
       review: form.review.trim() || null,
       tags: parseTags(form.tags),
       cover_image_url: form.cover_image_url.trim() || null,
+      date_finished: form.date_finished || null,
       visible: form.visible,
     };
 
@@ -246,6 +258,15 @@ export function Reading({ toast }) {
                   />
                 </Field>
               </div>
+              <Field label="Finished on" htmlFor="book-finished" hint="Sets the order on the site. The latest is shown as the last one you read.">
+                <input
+                  id="book-finished"
+                  className="input"
+                  type="date"
+                  value={form.date_finished}
+                  onChange={(event) => setForm({ ...form, date_finished: event.target.value })}
+                />
+              </Field>
               <Field label="Category" htmlFor="book-category">
                 <input
                   id="book-category"

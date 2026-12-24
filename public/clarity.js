@@ -1,8 +1,16 @@
 // Microsoft Clarity loader for the vanilla pages that are not part of the Vite
-// build (resume.html). The React entries use src/utils/clarity.js instead.
+// build (resume-pdf.html). The React entries use src/utils/clarity.js instead.
 // Keep the project id in sync with CLARITY_PROJECT_ID there.
 (function () {
-  if (/(^|\/)admin(\/|$)/.test(window.location.pathname)) return;
+  // Same rules as isCounted() in src/utils/visits.js: not a local copy of the site, not the admin,
+  // not the owner's own browser, not an automated one.
+  function isCounted() {
+    var here = window.location, host = here.hostname, owner = false;
+    try { owner = window.localStorage.getItem("portfolio_owner") === "1"; } catch (error) { /* storage is off */ }
+    var local = here.protocol === "file:" || host.indexOf(".") < 0 || /^[\d.]+$/.test(host) || host[0] === "[" || /\.local$/.test(host);
+    return !local && !owner && !navigator.webdriver && !/(^|\/)admin(\/|$)/.test(here.pathname);
+  }
+  if (!isCounted()) return;
   if (window.clarity) return;
 
   (function (c, l, a, r, i, t, y) {

@@ -39,3 +39,8 @@ export function getBooks(status = "") {
 export function getBookStats() {
   return fetchJson("/api/books/stats");
 }
+
+// The number on the About page: real visitors only (backend/app/core/audience.py).
+export function getVisitorCount() {
+  return fetchJson("/api/analytics/visitors");
+}

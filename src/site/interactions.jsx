@@ -1,7 +1,7 @@
 import { Fragment, forwardRef, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import * as Tabs from "@radix-ui/react-tabs";
-import { AnimatePresence, cancelFrame, frame, motion, transform, useInView, useIsPresent, useMotionTemplate, useMotionValue, useReducedMotion, useSpring, useTransform } from "motion/react";
+import { AnimatePresence, cancelFrame, frame, motion, transform, useInView, useIsPresent, useReducedMotion, useTransform } from "motion/react";
 import { ReactLenis, useLenis } from "lenis/react";
 import "lenis/dist/lenis.css";
 import { Plus, X } from "lucide-react";
@@ -165,26 +165,3 @@ export function useScrollMap(value, input, output) {
   return useTransform(value, (v) => map(v));
 }
 
-// Tilt card: the card leans gently toward the cursor (a few degrees, on a spring) and a soft
-// light follows the pointer across it. Stays still for touch and reduced-motion readers.
-export function TiltCard({ as = "li", className = "", children, ...props }) {
-  const Tag = motion[as];
-  const ref = useRef(null);
-  const reduce = useReducedMotion();
-  const rx = useMotionValue(0), ry = useMotionValue(0);
-  const gx = useMotionValue(50), gy = useMotionValue(50);
-  const rotateX = useSpring(rx, { stiffness: 220, damping: 22 });
-  const rotateY = useSpring(ry, { stiffness: 220, damping: 22 });
-  const light = useMotionTemplate`radial-gradient(380px circle at ${gx}% ${gy}%, oklch(100% 0 0 / .55), transparent 62%)`;
-  const move = (event) => {
-    if (reduce || event.pointerType === "touch") return;
-    const box = ref.current.getBoundingClientRect();
-    const px = (event.clientX - box.left) / box.width, py = (event.clientY - box.top) / box.height;
-    ry.set((px - .5) * 9); rx.set((.5 - py) * 7); gx.set(px * 100); gy.set(py * 100);
-  };
-  const leave = () => { rx.set(0); ry.set(0); };
-  return <Tag ref={ref} className={`tilt-card ${className}`} onPointerMove={move} onPointerLeave={leave} style={{ rotateX, rotateY, transformPerspective: 900 }} {...props}>
-    <motion.span className="tilt-light" style={{ background: light }} aria-hidden="true" />
-    {children}
-  </Tag>;
-}

@@ -1,10 +1,9 @@
 """
 Analytics API routes for tracking and statistics
 """
-from fastapi import APIRouter, HTTPException, status, Depends, Request
+from fastapi import APIRouter, HTTPException, status, Depends, Request, Response
 from typing import List, Optional, Dict
 from datetime import datetime, timedelta, timezone
-from ipaddress import ip_address as parse_ip_address
 import re
 import httpx
 from app.schemas.analytics import (
@@ -23,8 +22,12 @@ from app.schemas.analytics import (
     ResumeViewStats,
     DailyStat,
     ClarityMetric,
-    ClarityInsights
+    ClarityInsights,
+    OwnerMark,
+    People,
+    PublicVisitors
 )
+from app.core.audience import OWNER_PATH, audience, count_left_out, forget, is_bot_agent, is_hosting_ip, is_internal_ip, read_all, visitors
 from app.core.config import settings
 from app.core.security import get_current_user
 from app.core.supabase import supabase_client, supabase_admin
@@ -32,41 +35,26 @@ from app.core.supabase import supabase_client, supabase_admin
 
 router = APIRouter(prefix="/analytics", tags=["Analytics"])
 
-EXCLUDED_PATH_SEGMENTS = ("api", "admin")
-
-# Matched on path *segments* rather than a leading prefix. The frontend is
-# served from a GitHub Pages project subpath, so admin pages arrive as
-# "/portfolio-website/admin/index.html" and would slip past a "/admin" prefix
-# check. Keep in sync with isAdminPath() in src/utils/paths.js.
-_EXCLUDED_PATH_RE = re.compile(
-    r"(^|/)({})(/|$)".format("|".join(EXCLUDED_PATH_SEGMENTS)),
-    flags=re.IGNORECASE,
-)
+def tracked_origins() -> set:
+    """The addresses the public site is served from: only visits to those are saved."""
+    return {origin for origin in settings.ALLOWED_ORIGINS if origin.startswith("https://")}
 
 
-def is_excluded_page_path(page_path: Optional[str]) -> bool:
+def is_live_visit(request: Request) -> bool:
     """
-    True for internal pages (API + admin panel) that must never count as
-    public traffic. An empty path is not treated as excluded; callers that
-    require a path check for it separately.
+    A browser names the site it is on in the Origin header, and a page can't change it. So a
+    local copy of the site, which shares this database, can never add to the numbers.
     """
-    if not page_path:
-        return False
-
-    path = page_path.split("?", 1)[0].split("#", 1)[0].strip()
-    if not path:
-        return False
-
-    return bool(_EXCLUDED_PATH_RE.search(path))
+    return request.headers.get("origin") in tracked_origins()
 
 
-def get_client_ip(request: Request, fallback_ip: Optional[str] = None) -> Optional[str]:
+NOT_SAVED = {"success": True, "message": "Not a visit to the live site, so not saved"}
+
+
+def get_client_ip(request: Request) -> Optional[str]:
     """
     Resolve the real client IP behind Vercel/proxy layers.
     """
-    if fallback_ip:
-        return fallback_ip.strip()
-
     forwarded_for = request.headers.get("x-forwarded-for")
     if forwarded_for:
         return forwarded_for.split(",")[0].strip()
@@ -83,40 +71,6 @@ def get_client_ip(request: Request, fallback_ip: Optional[str] = None) -> Option
             return match.group(1).strip("[]")
 
     return request.client.host if request.client else None
-
-
-def is_internal_ip(ip_address: Optional[str]) -> bool:
-    if not ip_address:
-        return False
-
-    try:
-        parsed = parse_ip_address(ip_address)
-    except ValueError:
-        return False
-
-    return (
-        parsed.is_private
-        or parsed.is_loopback
-        or parsed.is_link_local
-        or parsed.is_reserved
-        or parsed.is_multicast
-    )
-
-
-def is_public_page_view(view: dict) -> bool:
-    page_path = (view.get("page_path") or "").strip()
-    visitor_id = (view.get("visitor_id") or "").strip()
-
-    if not page_path or not visitor_id:
-        return False
-
-    if is_excluded_page_path(page_path):
-        return False
-
-    if is_internal_ip(view.get("ip_address")):
-        return False
-
-    return True
 
 
 def parse_created_at(value) -> Optional[datetime]:
@@ -227,16 +181,33 @@ async def get_location_from_ip(ip_address: str) -> Dict[str, Optional[str]]:
     }
 
 
+def counted_blog_views(post_id: Optional[str] = None) -> List[dict]:
+    """Blog reads by people who count, each under the person it belongs to."""
+    people = audience()["people"]
+    return [
+        {**v, "visitor_id": people[v["visitor_id"]]}
+        for v in read_all("blog_post_views", "blog_post_id, visitor_id, time_spent_seconds, scroll_depth, created_at")
+        if v["visitor_id"] in people and post_id in (None, v["blog_post_id"])
+    ]
+
+
+async def locate(ip_address: Optional[str], user_agent: Optional[str]) -> Dict[str, Optional[str]]:
+    """The place a visit came from. Robots don't get one: the free lookups run out."""
+    if is_bot_agent(user_agent) or is_hosting_ip(ip_address):
+        return {"country": None, "country_code": None, "city": None, "region": None}
+    return await get_location_from_ip(ip_address or "")
+
+
 @router.post("/track/page", status_code=status.HTTP_201_CREATED)
-async def track_page_view(view: PageViewCreate, request: Request, test_ip: Optional[str] = None):
+async def track_page_view(view: PageViewCreate, request: Request):
     """
     Track a page view (public endpoint)
     Called from frontend when user visits a page
-
-    For local testing, you can pass ?test_ip=8.8.8.8 to simulate a public IP
     """
-    # Get IP address from proxy headers (or use test IP for local development)
-    ip_address = get_client_ip(request, test_ip)
+    if not is_live_visit(request):
+        return NOT_SAVED
+
+    ip_address = get_client_ip(request)
 
     view_data = view.model_dump()
     view_data["ip_address"] = ip_address
@@ -246,7 +217,7 @@ async def track_page_view(view: PageViewCreate, request: Request, test_ip: Optio
     view_data.update(device_info)
 
     # Get location from IP
-    location_info = await get_location_from_ip(ip_address or "")
+    location_info = await locate(ip_address, view.user_agent)
     view_data.update(location_info)
 
     try:
@@ -265,17 +236,21 @@ async def track_blog_view(view: BlogPostViewCreate, request: Request):
     Track a blog post view with engagement metrics
     Called from blog post page
     """
+    if not is_live_visit(request):
+        return NOT_SAVED
+
     # Get IP address from proxy headers
     ip_address = get_client_ip(request)
 
-    view_data = view.model_dump()
+    # blog_post_views has no user_agent column, and an unknown one makes the insert fail
+    view_data = view.model_dump(exclude={"user_agent"})
 
     # Parse user agent for device info
     device_info = parse_user_agent(view.user_agent or "")
     view_data.update(device_info)
 
     # Get location from IP
-    location_info = await get_location_from_ip(ip_address or "")
+    location_info = await locate(ip_address, view.user_agent)
     view_data.update(location_info)
 
     try:
@@ -293,6 +268,9 @@ async def track_tab_view(view: TabViewCreate, request: Request):
     Track a portfolio tab view (public endpoint)
     Called from frontend when user switches tabs
     """
+    if not is_live_visit(request):
+        return NOT_SAVED
+
     view_data = view.model_dump()
 
     try:
@@ -312,6 +290,9 @@ async def track_resume_action(view: ResumeViewCreate, request: Request):
 
     action_type can be 'view' or 'download'
     """
+    if not is_live_visit(request):
+        return NOT_SAVED
+
     # Get IP address from proxy headers
     ip_address = get_client_ip(request)
 
@@ -323,7 +304,7 @@ async def track_resume_action(view: ResumeViewCreate, request: Request):
     view_data.update(device_info)
 
     # Get location from IP
-    location_info = await get_location_from_ip(ip_address or "")
+    location_info = await locate(ip_address, view.user_agent)
     view_data.update(location_info)
 
     try:
@@ -341,13 +322,15 @@ async def get_resume_stats(current_user: dict = Depends(get_current_user)):
     Get resume view and download statistics (authenticated only)
     """
     try:
-        # Get all resume views
-        all_resume_views = supabase_admin.table("resume_views")\
-            .select("visitor_id, action_type, created_at")\
-            .execute()
+        owners = audience()["owners"]
+        everything = [
+            v for v in read_all("resume_views", "visitor_id, action_type, ip_address, user_agent, created_at")
+            if v["visitor_id"] not in owners and not is_internal_ip(v.get("ip_address"))
+            and not is_bot_agent(v.get("user_agent")) and not is_hosting_ip(v.get("ip_address"))
+        ]
 
-        views = [v for v in all_resume_views.data if v["action_type"] == "view"]
-        downloads = [v for v in all_resume_views.data if v["action_type"] == "download"]
+        views = [v for v in everything if v["action_type"] == "view"]
+        downloads = [v for v in everything if v["action_type"] == "download"]
 
         total_views = len(views)
         unique_viewers = len(set(v["visitor_id"] for v in views))
@@ -387,33 +370,22 @@ async def get_overall_stats(current_user: dict = Depends(get_current_user)):
     week_start = now - timedelta(days=7)
     month_start = now - timedelta(days=30)
 
-    # Fetch page views once and calculate public-facing KPIs consistently.
-    all_page_views = supabase_admin.table("page_views")\
-        .select("page_path, visitor_id, ip_address, created_at")\
-        .execute()
-
-    public_page_views = [view for view in all_page_views.data if is_public_page_view(view)]
+    crowd = audience()
+    public_page_views = crowd["real"]
     total_page_views = len(public_page_views)
-    unique_visitors_total = len({view["visitor_id"] for view in public_page_views})
-    unique_visitors_today = len({
-        view["visitor_id"] for view in public_page_views if is_since(view, today_start)
-    })
-    unique_visitors_week = len({
-        view["visitor_id"] for view in public_page_views if is_since(view, week_start)
-    })
-    unique_visitors_month = len({
-        view["visitor_id"] for view in public_page_views if is_since(view, month_start)
-    })
+    unique_visitors_total = crowd["total"]
 
-    # Total blog views
-    blog_views_response = supabase_admin.table("blog_post_views").select("id", count="exact").execute()
-    total_blog_views = blog_views_response.count or 0
+    def people_since(start: datetime) -> int:
+        return len({view["person"] for view in public_page_views if is_since(view, start)})
 
-    # Total unique blog visitors (across all blog posts)
-    blog_visitors_response = supabase_admin.table("blog_post_views")\
-        .select("visitor_id")\
-        .execute()
-    total_blog_visitors = len(set(v["visitor_id"] for v in blog_visitors_response.data))
+    unique_visitors_today = people_since(today_start)
+    unique_visitors_week = people_since(week_start)
+    unique_visitors_month = people_since(month_start)
+
+    # Blog reads by people who count
+    all_blog_views = counted_blog_views()
+    total_blog_views = len(all_blog_views)
+    total_blog_visitors = len({v["visitor_id"] for v in all_blog_views})
 
     # Aggregate top pages
     page_stats = {}
@@ -422,7 +394,7 @@ async def get_overall_stats(current_user: dict = Depends(get_current_user)):
         if path not in page_stats:
             page_stats[path] = {"views": 0, "visitors": set(), "last_viewed": view["created_at"]}
         page_stats[path]["views"] += 1
-        page_stats[path]["visitors"].add(view["visitor_id"])
+        page_stats[path]["visitors"].add(view["person"])
         if view["created_at"] > page_stats[path]["last_viewed"]:
             page_stats[path]["last_viewed"] = view["created_at"]
 
@@ -437,99 +409,32 @@ async def get_overall_stats(current_user: dict = Depends(get_current_user)):
     ]
 
     # Top blog posts
+    posts = {p["id"]: p for p in supabase_admin.table("blog_posts").select("id, title, slug").execute().data or []}
+    by_post: Dict[str, list] = {}
+    for view in all_blog_views:
+        if view["blog_post_id"] in posts:
+            by_post.setdefault(view["blog_post_id"], []).append(view)
+
+    def average(values: list) -> Optional[float]:
+        values = [v for v in values if v]
+        return sum(values) / len(values) if values else None
+
+    top_blog_posts = [
+        BlogPostAnalytics(
+            blog_post_id=post_id,
+            title=posts[post_id]["title"],
+            slug=posts[post_id]["slug"],
+            total_views=len(views),
+            unique_views=len({v["visitor_id"] for v in views}),
+            avg_time_spent=average([v["time_spent_seconds"] for v in views]),
+            avg_scroll_depth=average([v["scroll_depth"] for v in views]),
+            last_viewed=max(v["created_at"] for v in views),
+        )
+        for post_id, views in sorted(by_post.items(), key=lambda x: len(x[1]), reverse=True)[:10]
+    ]
+
     try:
-        blog_stats_response = supabase_admin.rpc("get_blog_post_stats").execute()
-        top_blog_posts = [BlogPostAnalytics(**stat) for stat in blog_stats_response.data[:10]]
-    except Exception as e:
-        # If RPC doesn't exist, calculate manually
-        print(f"[Analytics] RPC function not found, calculating manually: {e}")
-        # Get all blog views
-        all_blog_views = supabase_admin.table("blog_post_views")\
-            .select("blog_post_id, blog_post_slug, visitor_id, time_spent_seconds, scroll_depth, created_at")\
-            .execute()
-
-        # Get blog post titles (both published and unpublished for admin view)
-        blog_posts = supabase_admin.table("blog_posts")\
-            .select("id, title, slug, published")\
-            .execute()
-
-        blog_post_map = {bp["id"]: bp for bp in blog_posts.data}
-        print(f"[Analytics] Found {len(blog_post_map)} blog posts in database")
-        print(f"[Analytics] Found {len(all_blog_views.data)} blog views")
-
-        # Aggregate blog stats
-        blog_stats_dict = {}
-        for view in all_blog_views.data:
-            post_id = view["blog_post_id"]
-            # Only aggregate stats for posts that exist in blog_posts table
-            if post_id not in blog_post_map:
-                print(f"[Analytics] Warning: View for non-existent blog post {post_id}")
-                continue
-
-            if post_id not in blog_stats_dict:
-                blog_stats_dict[post_id] = {
-                    "views": 0,
-                    "visitors": set(),
-                    "time_spent": [],
-                    "scroll_depths": [],
-                    "last_viewed": view["created_at"]
-                }
-            blog_stats_dict[post_id]["views"] += 1
-            blog_stats_dict[post_id]["visitors"].add(view["visitor_id"])
-            if view["time_spent_seconds"]:
-                blog_stats_dict[post_id]["time_spent"].append(view["time_spent_seconds"])
-            if view["scroll_depth"]:
-                blog_stats_dict[post_id]["scroll_depths"].append(view["scroll_depth"])
-            if view["created_at"] > blog_stats_dict[post_id]["last_viewed"]:
-                blog_stats_dict[post_id]["last_viewed"] = view["created_at"]
-
-        print(f"[Analytics] Aggregated stats for {len(blog_stats_dict)} blog posts with views")
-
-        top_blog_posts = []
-        for post_id, stats in sorted(blog_stats_dict.items(), key=lambda x: x[1]["views"], reverse=True)[:10]:
-            if post_id in blog_post_map:
-                avg_time = sum(stats["time_spent"]) / len(stats["time_spent"]) if stats["time_spent"] else None
-                avg_scroll = sum(stats["scroll_depths"]) / len(stats["scroll_depths"]) if stats["scroll_depths"] else None
-
-                top_blog_posts.append(BlogPostAnalytics(
-                    blog_post_id=post_id,
-                    title=blog_post_map[post_id]["title"],
-                    slug=blog_post_map[post_id]["slug"],
-                    total_views=stats["views"],
-                    unique_views=len(stats["visitors"]),
-                    avg_time_spent=avg_time,
-                    avg_scroll_depth=avg_scroll,
-                    last_viewed=stats["last_viewed"]
-                ))
-
-        print(f"[Analytics] Returning {len(top_blog_posts)} blog posts in top_blog_posts")
-
-    # Tab tracking statistics
-    try:
-        all_tab_views = supabase_admin.table("tab_views")\
-            .select("tab_name, visitor_id, page_path")\
-            .execute()
-
-        tab_stats_dict = {}
-        for view in all_tab_views.data:
-            page_path = view.get("page_path") or ""
-            visitor_id = view.get("visitor_id")
-            if not visitor_id or is_excluded_page_path(page_path):
-                continue
-            tab_name = view["tab_name"]
-            if tab_name not in tab_stats_dict:
-                tab_stats_dict[tab_name] = {"visits": 0, "visitors": set()}
-            tab_stats_dict[tab_name]["visits"] += 1
-            tab_stats_dict[tab_name]["visitors"].add(visitor_id)
-
-        tab_stats = [
-            TabViewStats(
-                tab_name=tab_name,
-                total_visits=stats["visits"],
-                unique_visitors=len(stats["visitors"])
-            )
-            for tab_name, stats in sorted(tab_stats_dict.items(), key=lambda x: x[1]["visits"], reverse=True)
-        ]
+        tab_stats = tab_totals()
     except Exception as e:
         print(f"[Analytics] Failed to get tab stats: {e}")
         tab_stats = None
@@ -544,36 +449,59 @@ async def get_overall_stats(current_user: dict = Depends(get_current_user)):
         total_blog_visitors=total_blog_visitors,
         top_pages=top_pages,
         top_blog_posts=top_blog_posts,
-        tab_stats=tab_stats
+        tab_stats=tab_stats,
+        left_out=count_left_out(crowd),
+        since=public_page_views[0]["created_at"] if public_page_views else None
     )
 
 
 @router.get("/activity/recent", response_model=List[RecentActivity])
 async def get_recent_activity(
     limit: int = 20,
+    left_out: bool = False,
     current_user: dict = Depends(get_current_user)
 ):
     """
-    Get recent page view activity (authenticated only)
+    Recent page views, newest first (authenticated only). `left_out` gives the ones that aren't
+    counted instead, each with the reason.
     """
-    safe_limit = max(1, min(limit, 250))
-    response = supabase_admin.table("page_views")\
-        .select("page_path, page_title, visitor_id, ip_address, device_type, os, browser, country, city, referrer, created_at")\
-        .order("created_at", desc=True)\
-        .limit(safe_limit)\
-        .execute()
+    crowd = audience(fresh=True)
+    views = crowd["left_out"] if left_out else crowd["real"]
+    return [RecentActivity(**view) for view in reversed(views[-max(1, min(limit, 250)):])]
 
-    activity = []
-    for view in response.data:
-        page_path = (view.get("page_path") or "").strip()
-        visitor_id = (view.get("visitor_id") or "").strip()
-        if not page_path or not visitor_id:
-            continue
-        if is_excluded_page_path(page_path):
-            continue
-        activity.append(RecentActivity(**view))
 
-    return activity
+@router.get("/people", response_model=People)
+def get_people(fresh: bool = False, current_user: dict = Depends(get_current_user)):
+    """Everyone who counts, with what they did on each visit (authenticated only). Not async on
+    purpose: it waits on several reads, and shouldn't hold up other requests meanwhile."""
+    return visitors(fresh)
+
+
+@router.get("/visitors", response_model=PublicVisitors)
+async def get_public_visitors(response: Response):
+    """The visitor count shown on the site (public). Two numbers, nothing about anyone."""
+    crowd = audience()
+    response.headers["Cache-Control"] = "public, max-age=60, s-maxage=600, stale-while-revalidate=3600"
+    return PublicVisitors(visitors=crowd["total"], since=crowd["real"][0]["created_at"] if crowd["real"] else None)
+
+
+@router.post("/owner", status_code=status.HTTP_201_CREATED)
+async def mark_owner(mark: OwnerMark, current_user: dict = Depends(get_current_user)):
+    """Leave a browser out of every number, past visits included, because it is the owner's."""
+    if mark.visitor_id not in audience(fresh=True)["owners"]:
+        supabase_admin.table("page_views").insert({
+            "page_path": OWNER_PATH, "page_title": "Owner's browser", "visitor_id": mark.visitor_id,
+        }).execute()
+        forget()
+    return {"success": True}
+
+
+@router.delete("/owner/{visitor_id}")
+async def unmark_owner(visitor_id: str, current_user: dict = Depends(get_current_user)):
+    """Count a browser again. Removes only the mark, never a visit."""
+    supabase_admin.table("page_views").delete().eq("page_path", OWNER_PATH).eq("visitor_id", visitor_id).execute()
+    forget()
+    return {"success": True}
 
 
 @router.get("/blog/{post_id}/stats", response_model=BlogPostAnalytics)
@@ -590,21 +518,18 @@ async def get_blog_post_stats(
         raise HTTPException(status_code=404, detail="Blog post not found")
 
     # Get all views for this post
-    views = supabase_admin.table("blog_post_views")\
-        .select("visitor_id, time_spent_seconds, scroll_depth, created_at")\
-        .eq("blog_post_id", post_id)\
-        .execute()
+    views = counted_blog_views(post_id)
 
-    total_views = len(views.data)
-    unique_views = len(set(v["visitor_id"] for v in views.data))
+    total_views = len(views)
+    unique_views = len(set(v["visitor_id"] for v in views))
 
-    time_spent_values = [v["time_spent_seconds"] for v in views.data if v["time_spent_seconds"]]
+    time_spent_values = [v["time_spent_seconds"] for v in views if v["time_spent_seconds"]]
     avg_time_spent = sum(time_spent_values) / len(time_spent_values) if time_spent_values else None
 
-    scroll_values = [v["scroll_depth"] for v in views.data if v["scroll_depth"]]
+    scroll_values = [v["scroll_depth"] for v in views if v["scroll_depth"]]
     avg_scroll_depth = sum(scroll_values) / len(scroll_values) if scroll_values else None
 
-    last_viewed = max((v["created_at"] for v in views.data), default=None) if views.data else None
+    last_viewed = max((v["created_at"] for v in views), default=None) if views else None
 
     return BlogPostAnalytics(
         blog_post_id=post_id,
@@ -618,41 +543,25 @@ async def get_blog_post_stats(
     )
 
 
-@router.get("/stats/tabs", response_model=List[TabViewStats])
-async def get_tab_stats(current_user: dict = Depends(get_current_user)):
-    """
-    Get tab tracking statistics (authenticated only)
-    Returns total visits and unique visitors per tab
-    """
-    # Get all tab views
-    all_tab_views = supabase_admin.table("tab_views")\
-        .select("tab_name, visitor_id, page_path")\
-        .execute()
-
-    # Aggregate by tab_name
-    tab_stats_dict = {}
-    for view in all_tab_views.data:
-        page_path = view.get("page_path") or ""
-        visitor_id = view.get("visitor_id")
-        if not visitor_id or is_excluded_page_path(page_path):
-            continue
-        tab_name = view["tab_name"]
-        if tab_name not in tab_stats_dict:
-            tab_stats_dict[tab_name] = {"visits": 0, "visitors": set()}
-        tab_stats_dict[tab_name]["visits"] += 1
-        tab_stats_dict[tab_name]["visitors"].add(visitor_id)
-
-    # Convert to list of TabViewStats
-    tab_stats = [
-        TabViewStats(
-            tab_name=tab_name,
-            total_visits=stats["visits"],
-            unique_visitors=len(stats["visitors"])
-        )
-        for tab_name, stats in sorted(tab_stats_dict.items(), key=lambda x: x[1]["visits"], reverse=True)
+def tab_totals() -> List[TabViewStats]:
+    people = audience()["people"]
+    totals: Dict[str, dict] = {}
+    for view in read_all("tab_views", "tab_name, visitor_id"):
+        person = people.get(view["visitor_id"])
+        if person:
+            tab = totals.setdefault(view["tab_name"], {"visits": 0, "visitors": set()})
+            tab["visits"] += 1
+            tab["visitors"].add(person)
+    return [
+        TabViewStats(tab_name=name, total_visits=tab["visits"], unique_visitors=len(tab["visitors"]))
+        for name, tab in sorted(totals.items(), key=lambda x: x[1]["visits"], reverse=True)
     ]
 
-    return tab_stats
+
+@router.get("/stats/tabs", response_model=List[TabViewStats])
+async def get_tab_stats(current_user: dict = Depends(get_current_user)):
+    """Visits and unique visitors per section of the site (authenticated only)"""
+    return tab_totals()
 
 
 @router.get("/blog/{slug}/reactions")
@@ -730,21 +639,18 @@ async def get_blog_detailed_analytics(post_id: str, current_user: dict = Depends
         raise HTTPException(status_code=404, detail="Blog post not found")
 
     # Get view statistics
-    views = supabase_admin.table("blog_post_views")\
-        .select("visitor_id, time_spent_seconds, scroll_depth, created_at")\
-        .eq("blog_post_id", post_id)\
-        .execute()
+    views = counted_blog_views(post_id)
 
-    total_views = len(views.data)
-    unique_visitors = len(set(v["visitor_id"] for v in views.data))
+    total_views = len(views)
+    unique_visitors = len(set(v["visitor_id"] for v in views))
 
-    time_spent_values = [v["time_spent_seconds"] for v in views.data if v.get("time_spent_seconds")]
+    time_spent_values = [v["time_spent_seconds"] for v in views if v.get("time_spent_seconds")]
     avg_time_spent = sum(time_spent_values) / len(time_spent_values) if time_spent_values else None
 
-    scroll_values = [v["scroll_depth"] for v in views.data if v.get("scroll_depth")]
+    scroll_values = [v["scroll_depth"] for v in views if v.get("scroll_depth")]
     avg_scroll_depth = sum(scroll_values) / len(scroll_values) if scroll_values else None
 
-    last_viewed = max((v["created_at"] for v in views.data), default=None) if views.data else None
+    last_viewed = max((v["created_at"] for v in views), default=None) if views else None
 
     # Get reaction statistics
     reactions_response = supabase_admin.table("blog_reactions")\
@@ -796,9 +702,7 @@ async def get_all_blogs_analytics(current_user: dict = Depends(get_current_user)
         return []
 
     # Get all views
-    all_views = supabase_admin.table("blog_post_views")\
-        .select("blog_post_id, visitor_id, time_spent_seconds, scroll_depth, created_at")\
-        .execute()
+    all_views = counted_blog_views()
 
     # Get all reactions
     all_reactions = supabase_admin.table("blog_reactions")\
@@ -807,7 +711,7 @@ async def get_all_blogs_analytics(current_user: dict = Depends(get_current_user)
 
     # Organize views by blog_post_id
     views_by_post = {}
-    for view in all_views.data:
+    for view in all_views:
         post_id = view["blog_post_id"]
         if post_id not in views_by_post:
             views_by_post[post_id] = []
@@ -882,20 +786,12 @@ async def get_daily_stats(
     span = max(1, min(days, 90))
     start = datetime.utcnow().date() - timedelta(days=span - 1)
 
-    response = supabase_admin.table("page_views")\
-        .select("page_path, visitor_id, ip_address, created_at")\
-        .gte("created_at", start.isoformat())\
-        .execute()
-
     buckets: Dict[str, dict] = {}
     for offset in range(span):
         key = (start + timedelta(days=offset)).isoformat()
         buckets[key] = {"visitors": set(), "views": 0}
 
-    for view in response.data or []:
-        if not is_public_page_view(view):
-            continue
-
+    for view in audience()["real"]:
         created_at = parse_created_at(view.get("created_at"))
         if not created_at:
             continue
@@ -904,7 +800,7 @@ async def get_daily_stats(
         if bucket is None:
             continue
 
-        bucket["visitors"].add(view.get("visitor_id"))
+        bucket["visitors"].add(view["person"])
         bucket["views"] += 1
 
     return [

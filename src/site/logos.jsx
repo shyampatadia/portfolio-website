@@ -2,7 +2,7 @@
 // Every URL below was checked to return an SVG. Generic ideas get a plain icon rather than a vendor's
 // logo, so "LLMs" never claims a brand it isn't. Anything not listed falls back to the shared SkillIcon.
 import { useState } from "react";
-import { BarChart3, BrainCircuit, Database, MessageSquareText, Server, Sparkles } from "lucide-react";
+import { BarChart3, BrainCircuit, Database, MessageSquareText, Server, Sparkles, Webhook } from "lucide-react";
 import { SkillIcon } from "@/components/SkillIcon";
 
 const DEVICON = "https://cdn.jsdelivr.net/gh/devicons/devicon@2.18.0/icons/";
@@ -10,6 +10,7 @@ const LOBE = "https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.106.0/ico
 
 const LOGO_URLS = {
   "Bash / PowerShell": `${DEVICON}powershell/powershell-original.svg`,
+  Bash: "https://cdn.simpleicons.org/gnubash",
   CrewAI: `${LOBE}crewai-color.svg`,
   Azure: `${DEVICON}azure/azure-original.svg`,
   "Azure DevOps": `${DEVICON}azuredevops/azuredevops-original.svg`,
@@ -33,6 +34,7 @@ const GENERIC = {
   "BERT / NLP": MessageSquareText,
   BERT: MessageSquareText,
   SLURM: Server,
+  "REST APIs": Webhook,
   "Power BI": BarChart3,
   Tableau: BarChart3,
   Mem0: BrainCircuit,

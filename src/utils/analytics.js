@@ -1,10 +1,11 @@
 import { getApiBaseUrl } from "@/utils/api";
-import { isAdminPath } from "@/utils/paths";
+import { isCounted, whenHere } from "@/utils/visits";
 
 const VISITOR_KEY = "portfolio_visitor_id";
 const trackedPageKeys = new Set();
 const trackedBlogKeys = new Set();
 const recentTabEvents = new Map();
+let unsavedId = null; // storage is off: one id for as long as the page is open
 
 export function getVisitorId() {
   try {
@@ -19,12 +20,13 @@ export function getVisitorId() {
     window.localStorage.setItem(VISITOR_KEY, nextId);
     return nextId;
   } catch {
-    return `v_session_${Date.now().toString(36)}`;
+    unsavedId ||= `v_session_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    return unsavedId;
   }
 }
 
 function postAnalytics(endpoint, payload) {
-  if (isAdminPath()) return;
+  if (!isCounted()) return;
 
   const body = JSON.stringify({
     ...payload,
@@ -32,7 +34,7 @@ function postAnalytics(endpoint, payload) {
     user_agent: window.navigator.userAgent,
   });
 
-  fetch(`${getApiBaseUrl()}/api/analytics/${endpoint}`, {
+  whenHere(() => fetch(`${getApiBaseUrl()}/api/analytics/${endpoint}`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -43,7 +45,7 @@ function postAnalytics(endpoint, payload) {
     if (import.meta.env.DEV) {
       console.warn("[analytics] tracking failed", error);
     }
-  });
+  }));
 }
 
 export function trackPageView({
@@ -87,4 +89,14 @@ export function trackBlogView(post, engagement = {}) {
     time_spent_seconds: Math.max(0, Math.round(engagement.timeSpentSeconds || 0)),
     scroll_depth: Math.max(0, Math.min(100, Math.round(engagement.scrollDepth || 0))),
   });
+}
+
+// `action` is "view" (once per page load) or "download".
+let resumeSeen = false;
+export function trackResume(action) {
+  if (action === "view") {
+    if (resumeSeen) return;
+    resumeSeen = true;
+  }
+  postAnalytics("track/resume", { action_type: action });
 }

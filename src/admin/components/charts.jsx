@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { num } from "@/admin/lib/format";
 
@@ -23,184 +23,117 @@ function useElementWidth() {
   return [ref, width];
 }
 
-function niceCeiling(value) {
-  if (value <= 5) return Math.max(1, Math.ceil(value));
-  const magnitude = 10 ** Math.floor(Math.log10(value));
-  return Math.ceil(value / magnitude) * magnitude;
-}
-
 /*
-  Single-series trend. One measure, one axis: per the dataviz rules there is no
-  second y-scale here, ever. Hover gives a crosshair and tooltip; arrow keys move
-  the same cursor so the values are reachable without a pointer, and the same
-  numbers are mirrored into a screen-reader table below.
+  Visitors per day, week or month: first-timers at the bottom, people who had been
+  here before on top. Hover or arrow keys read a column; the same numbers are in a
+  screen-reader table.
 */
-export function TrendChart({ points, label = "Unique visitors", height = 190 }) {
+const KINDS = [
+  { key: "fresh", label: "First visit", color: "var(--series-1)" },
+  { key: "back", label: "Been here before", color: "var(--series-2)" },
+];
+
+export function VisitorColumns({ columns, height = 230, empty }) {
   const [wrapRef, width] = useElementWidth();
   const [cursor, setCursor] = useState(null);
-
-  const pad = { top: 14, right: 12, bottom: 22, left: 34 };
+  const pad = { top: 12, right: 4, bottom: 24, left: 26 };
   const innerWidth = Math.max(0, width - pad.left - pad.right);
   const innerHeight = height - pad.top - pad.bottom;
+  const totals = columns.map((column) => column.fresh + column.back);
+  const peak = Math.max(...totals);
+  // Whole people only: steps of 1, 2, 5, 10...
+  const step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find((n) => peak / n <= 4) || 10000;
+  const top = Math.max(step, Math.ceil(peak / step) * step);
+  const slot = innerWidth / columns.length;
+  const bar = Math.max(3, Math.min(24, slot * 0.62));
+  const yOf = (value) => pad.top + innerHeight * (1 - value / top);
+  const every = Math.max(1, Math.ceil(columns.length / Math.max(1, Math.floor(innerWidth / 58))));
 
-  const max = niceCeiling(Math.max(1, ...points.map((point) => point.value)));
-  const stepX = points.length > 1 ? innerWidth / (points.length - 1) : 0;
-
-  const xOf = useCallback((index) => pad.left + index * stepX, [pad.left, stepX]);
-  const yOf = useCallback(
-    (value) => pad.top + innerHeight - (value / max) * innerHeight,
-    [pad.top, innerHeight, max],
-  );
-
-  // Whole-number ticks only, deduplicated: a max of 1 must not print "1, 1, 0".
-  const ticks = useMemo(() => {
-    const candidates = max <= 2 ? [0, max] : [0, max / 2, max];
-    const seen = new Set();
-    return candidates
-      .map((value) => Math.round(value))
-      .filter((value) => {
-        if (seen.has(value)) return false;
-        seen.add(value);
-        return true;
-      });
-  }, [max]);
-
-  const line = points.map((point, index) => `${xOf(index)},${yOf(point.value)}`).join(" ");
-  const area =
-    points.length > 1
-      ? `M ${xOf(0)},${pad.top + innerHeight} L ${points
-          .map((point, index) => `${xOf(index)},${yOf(point.value)}`)
-          .join(" L ")} L ${xOf(points.length - 1)},${pad.top + innerHeight} Z`
-      : "";
-
-  const moveCursor = (event) => {
-    if (!innerWidth || points.length < 2) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    const offset = event.clientX - rect.left - pad.left;
-    const index = Math.round(offset / stepX);
-    setCursor(Math.min(points.length - 1, Math.max(0, index)));
+  const move = (event) => {
+    const x = event.clientX - event.currentTarget.getBoundingClientRect().left - pad.left;
+    setCursor(Math.min(columns.length - 1, Math.max(0, Math.floor(x / slot))));
   };
-
   const onKeyDown = (event) => {
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (!by) return;
     event.preventDefault();
-    setCursor((current) => {
-      const start = current ?? points.length - 1;
-      const next = event.key === "ArrowLeft" ? start - 1 : start + 1;
-      return Math.min(points.length - 1, Math.max(0, next));
-    });
+    setCursor((now) => Math.min(columns.length - 1, Math.max(0, (now ?? columns.length) + by)));
   };
 
-  const active = cursor === null ? null : points[cursor];
-  const tipLeft = cursor === null ? 0 : Math.min(Math.max(xOf(cursor), 60), Math.max(60, width - 60));
+  if (!peak) return <p className="panel-note">{empty}</p>;
+  const active = cursor === null ? null : columns[Math.min(cursor, columns.length - 1)];
 
   return (
     <div className="trend" ref={wrapRef}>
-      {width > 0 && (
-        <svg
-          height={height}
-          width={width}
-          role="img"
-          aria-label={`${label} over ${points.length} days`}
-          tabIndex={0}
-          onMouseMove={moveCursor}
-          onMouseLeave={() => setCursor(null)}
-          onFocus={() => setCursor(points.length - 1)}
-          onBlur={() => setCursor(null)}
-          onKeyDown={onKeyDown}
-        >
-          {ticks.map((tick) => {
-            const y = yOf(tick);
-            return (
+      <div className="splitbar-key columns-key">
+        {KINDS.map((kind) => <span className="splitbar-key-item" key={kind.key}><span className="splitbar-swatch" style={{ background: kind.color }} />{kind.label}</span>)}
+      </div>
+      <div className="columns-plot">
+        {width > 0 && (
+          <svg width={width} height={height} role="img" aria-label={`Visitors, ${columns[0].label} to ${columns[columns.length - 1].label}`} tabIndex={0}
+            onPointerMove={move} onPointerDown={move} onPointerLeave={() => setCursor(null)} onFocus={(event) => { if (event.target.matches(":focus-visible")) setCursor(columns.length - 1); }} onBlur={() => setCursor(null)} onKeyDown={onKeyDown}>
+            {Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step).map((tick) => (
               <g key={tick}>
-                <line
-                  x1={pad.left}
-                  x2={width - pad.right}
-                  y1={y}
-                  y2={y}
-                  stroke={tick === 0 ? "var(--baseline)" : "var(--grid)"}
-                  strokeWidth="1"
-                  shapeRendering="crispEdges"
-                />
-                <text x={0} y={y + 3.5} fontSize="10" fill="var(--axis-ink)">
-                  {num(tick)}
-                </text>
+                <line x1={pad.left} x2={width - pad.right} y1={yOf(tick)} y2={yOf(tick)} stroke={tick ? "var(--grid)" : "var(--baseline)"} shapeRendering="crispEdges" />
+                <text x={pad.left - 8} y={yOf(tick) + 4} fontSize="11" textAnchor="end" fill="var(--axis-ink)">{num(tick)}</text>
               </g>
-            );
-          })}
-
-          {area && <path d={area} fill="var(--series-1)" opacity="0.12" />}
-
-          {points.length > 1 && (
-            <polyline
-              points={line}
-              fill="none"
-              stroke="var(--series-1)"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          )}
-
-          {points.length === 1 && (
-            <circle cx={xOf(0)} cy={yOf(points[0].value)} r="4.5" fill="var(--series-1)" />
-          )}
-
-          {cursor !== null && (
-            <g>
-              <line
-                x1={xOf(cursor)}
-                x2={xOf(cursor)}
-                y1={pad.top}
-                y2={pad.top + innerHeight}
-                stroke="var(--line-strong)"
-                strokeWidth="1"
-              />
-              <circle
-                cx={xOf(cursor)}
-                cy={yOf(active.value)}
-                r="4.5"
-                fill="var(--series-1)"
-                stroke="var(--chart-surface)"
-                strokeWidth="2"
-              />
-            </g>
-          )}
-
-          {points.length > 1 && (
-            <>
-              <text x={pad.left} y={height - 6} fontSize="10" fill="var(--axis-ink)">
-                {points[0].label}
-              </text>
-              <text
-                x={width - pad.right}
-                y={height - 6}
-                fontSize="10"
-                fill="var(--axis-ink)"
-                textAnchor="end"
-              >
-                {points[points.length - 1].label}
-              </text>
-            </>
-          )}
-        </svg>
-      )}
-
-      {active && (
-        <div className="trend-tip" style={{ left: tipLeft, top: 0, transform: "translateX(-50%)" }}>
-          {active.label}
-          <br />
-          <b>{num(active.value)}</b> {label.toLowerCase()}
-        </div>
-      )}
-
+            ))}
+            {active && <rect x={pad.left + cursor * slot} y={pad.top} width={slot} height={innerHeight} fill="var(--hover)" />}
+            {columns.map((column, i) => {
+              const x = pad.left + i * slot + (slot - bar) / 2;
+              const parts = KINDS.filter((kind) => column[kind.key]);
+              let base = 0;
+              return <g key={column.from}>
+                {parts.map((kind, n) => {
+                  const from = yOf(base), to = yOf(base + column[kind.key]), last = n === parts.length - 1;
+                  base += column[kind.key];
+                  const low = n ? from - 2 : from, r = last ? Math.min(4, bar / 2, low - to) : 0; // 2px of air between the two
+                  return <path key={kind.key} fill={kind.color} d={`M${x},${low}V${to + r}Q${x},${to} ${x + r},${to}H${x + bar - r}Q${x + bar},${to} ${x + bar},${to + r}V${low}Z`} />;
+                })}
+                {(columns.length - 1 - i) % every === 0 && <text x={pad.left + (i + 0.5) * slot} y={height - 6} fontSize="11" textAnchor="middle" fill="var(--axis-ink)">{column.short}</text>}
+              </g>;
+            })}
+          </svg>
+        )}
+        {active && (
+          <div className="trend-tip" style={{ left: Math.min(Math.max(pad.left + (cursor + 0.5) * slot, 82), Math.max(82, width - 82)), top: -8, transform: "translateX(-50%)" }}>
+            <b>{active.label}</b>
+            {KINDS.map((kind) => <span key={kind.key}><i style={{ background: kind.color }} />{kind.label}<b>{num(active[kind.key])}</b></span>)}
+          </div>
+        )}
+      </div>
       <table className="sr-only">
-        <caption>{label} by day</caption>
+        <caption>Visitors</caption>
+        <thead><tr><th>Period</th>{KINDS.map((kind) => <th key={kind.key}>{kind.label}</th>)}</tr></thead>
+        <tbody>{columns.map((column) => <tr key={column.from}><th scope="row">{column.label}</th><td>{column.fresh}</td><td>{column.back}</td></tr>)}</tbody>
+      </table>
+    </div>
+  );
+}
+
+// Visits by weekday and three-hour block: one hue, darker for more. A real table, so every count can be read.
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const BLOCKS = ["12am", "3am", "6am", "9am", "12pm", "3pm", "6pm", "9pm"];
+
+export function TimeGrid({ times }) {
+  const [at, setAt] = useState(null);
+  const most = Math.max(...times.flat());
+  const busiest = times.flatMap((row, day) => row.map((count, block) => ({ day, block, count }))).reduce((a, b) => (b.count > a.count ? b : a));
+  const told = at || (most ? busiest : null);
+  return (
+    <div className="timegrid" onPointerLeave={() => setAt(null)}>
+      <table>
+        <caption>{told ? <>{at ? "" : "Busiest: "}{WEEKDAYS[told.day]}, {BLOCKS[told.block]} to {BLOCKS[(told.block + 1) % 8]}, <b>{num(told.count)} {told.count === 1 ? "visit" : "visits"}</b></> : "No visits in this period"}</caption>
+        <thead><tr><td />{BLOCKS.map((block, i) => <th key={block} scope="col"><span className={i % 2 ? "sr-only" : undefined}>{block}</span></th>)}</tr></thead>
         <tbody>
-          {points.map((point) => (
-            <tr key={point.label}>
-              <th scope="row">{point.label}</th>
-              <td>{num(point.value)}</td>
+          {times.map((row, day) => (
+            <tr key={WEEKDAYS[day]}>
+              <th scope="row">{WEEKDAYS[day]}</th>
+              {row.map((count, block) => (
+                <td key={BLOCKS[block]} onPointerEnter={() => setAt({ day, block, count })} onPointerDown={() => setAt({ day, block, count })}>
+                  <span style={{ "--much": count ? `${22 + 78 * (count / most)}%` : "0%" }}><span className="sr-only">{count}</span></span>
+                </td>
+              ))}
             </tr>
           ))}
         </tbody>

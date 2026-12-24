@@ -32,10 +32,10 @@ export function useTheme() {
 /*
   One loader for every screen: tracks status, aborts in-flight work on unmount,
   and exposes reload() so error states can retry without a page refresh.
-  `loader` receives an AbortSignal.
+  `loader` receives an AbortSignal; `initial` is shown until it answers.
 */
-export function useAsync(loader, deps = []) {
-  const [state, setState] = useState({ status: "loading", data: null, error: null });
+export function useAsync(loader, deps = [], initial = null) {
+  const [state, setState] = useState({ status: initial ? "refreshing" : "loading", data: initial, error: null });
   const [nonce, setNonce] = useState(0);
   const loaderRef = useRef(loader);
   loaderRef.current = loader;

@@ -9,7 +9,7 @@ const H = 200;
 
 // Parameter-Golf: every finished run from report/data/summary.csv in the public repo
 // [submission MB, final quantized bits per byte]. One run (12.91 MB, 3.599 bpb) sits off the chart.
-const GOLF_RUNS = [[19.56,1.198],[11.99,1.3489],[11.95,1.3206],[15.87,1.2161],[15.87,1.2165],[15.87,1.2195],[15.85,1.2586],[15.87,1.2172],[16.3,1.2349],[16.27,1.2791],[15.67,1.269],[15.7,1.3087],[15.87,1.2147],[15.87,1.2153],[15.91,1.2163],[15.91,1.2162],[15.91,1.2162],[15.91,1.2165],[15.9,1.2162],[15.91,1.2162],[15.88,1.2175],[15.89,1.2174],[15.9,1.2181],[15.87,1.217],[15.88,1.2162],[15.85,1.2581],[15.88,1.2174],[15.85,1.2582],[14.89,1.4895],[8.72,1.4409],[15.88,1.2168],[15.87,1.2196],[15.85,1.259],[15.87,1.2171],[8.3,1.383],[12.7,1.3014],[9.41,1.3601],[7.19,1.3958],[15.91,1.2154],[15.91,1.2165],[19.3,1.1944],[19.3,1.1599],[18.52,1.2816],[18.52,1.2801]];
+export const GOLF_RUNS = [[19.56,1.198],[11.99,1.3489],[11.95,1.3206],[15.87,1.2161],[15.87,1.2165],[15.87,1.2195],[15.85,1.2586],[15.87,1.2172],[16.3,1.2349],[16.27,1.2791],[15.67,1.269],[15.7,1.3087],[15.87,1.2147],[15.87,1.2153],[15.91,1.2163],[15.91,1.2162],[15.91,1.2162],[15.91,1.2165],[15.9,1.2162],[15.91,1.2162],[15.88,1.2175],[15.89,1.2174],[15.9,1.2181],[15.87,1.217],[15.88,1.2162],[15.85,1.2581],[15.88,1.2174],[15.85,1.2582],[14.89,1.4895],[8.72,1.4409],[15.88,1.2168],[15.87,1.2196],[15.85,1.259],[15.87,1.2171],[8.3,1.383],[12.7,1.3014],[9.41,1.3601],[7.19,1.3958],[15.91,1.2154],[15.91,1.2165],[19.3,1.1944],[19.3,1.1599],[18.52,1.2816],[18.52,1.2801]];
 
 // SPGD: paired CIFAR-10 / ResNet-18 test accuracy per seed, results_cifar/exp4_summary.txt.
 const SPGD_SEEDS = [
@@ -19,7 +19,7 @@ const SPGD_SEEDS = [
 ];
 
 // GitHub estimator: the seven strata from src/data/baseline.json (IDs, sampled n, valid share).
-const GH_STRATA = [
+export const GH_STRATA = [
   { label: "1 to 10M", start: 0, size: 10e6, n: 611, p: 0.7725 },
   { label: "10M to 50M", start: 10e6, size: 40e6, n: 2445, p: 0.8 },
   { label: "50M to 100M", start: 50e6, size: 50e6, n: 3057, p: 0.9006 },
@@ -137,27 +137,15 @@ function Driver() {
 
 function Manava() {
   const docs = ["URS", "Test strategy", "IQ/OQ/PQ"];
-  return <Svg label="Agents write the URS, the test strategy and the IQ/OQ/PQ reports; a computer-use agent runs the tests; Manava runs at four client sites">
+  return <Svg label="Agents write the URS, the test strategy and the IQ/OQ/PQ reports; computer-use agents run the tests; Manava runs at four client sites">
     <text className="fig-tick" x="20" y="22">agents write</text>
     {docs.map((d, i) => <g key={d}><rect className="mark-frame" x={20 + i * 98} y="30" width="86" height="34" rx="4" /><text className="fig-label" x={63 + i * 98} y="51" textAnchor="middle">{d}</text></g>)}
     <path className="fig-arrow" d="M160 66 V92 M154 86 L160 93 L166 86" />
     <rect className="mark-fill" x="36" y="98" width="248" height="38" rx="4" />
-    <text className="fig-label on-fill" x="160" y="121" textAnchor="middle">computer-use agent runs the tests</text>
+    <text className="fig-label on-fill" x="160" y="121" textAnchor="middle">computer-use agents run the tests</text>
     <path className="fig-arrow" d="M160 138 V160 M154 154 L160 161 L166 154" />
     {[0, 1, 2, 3].map((i) => <rect key={i} className="mark-accent" x={118 + i * 22} y="166" width="16" height="16" rx="3" />)}
     <text className="fig-label" x="214" y="179">4 client sites</text>
-  </Svg>;
-}
-
-function Wildfire() {
-  const inputs = ["LANDFIRE fuels", "GridMet weather", "HRRR wind", "Overture buildings"];
-  const blob = "M-60 -10 C-55 -45 -10 -52 25 -40 C60 -30 95 -28 110 -5 C125 18 90 40 50 42 C10 46 -30 50 -52 30 C-68 16 -64 4 -60 -10Z";
-  return <Svg label="Four public datasets feed fire simulations; the result is a burn-probability map, darkest near the ignition point">
-    {inputs.map((t, i) => <g key={t}><text className="fig-tick" x="16" y={46 + i * 34}>{t}</text><line className="fig-grid strong" x1="16" x2="112" y1={53 + i * 34} y2={53 + i * 34} /></g>)}
-    <path className="fig-arrow" d="M116 100 H132 M126 94 L133 100 L126 106" />
-    {[0.92, 0.72, 0.5, 0.28].map((k, i) => <path key={k} className="mark-burn" style={{ "--burn": 0.18 + i * 0.22 }} d={blob} transform={`translate(200 100) scale(${k})`} vectorEffect="non-scaling-stroke" />)}
-    <circle className="mark-accent" cx="205" cy="99" r="3.5" />
-    <text className="fig-label" x="205" y="178" textAnchor="middle">burn probability</text>
   </Svg>;
 }
 
@@ -198,8 +186,7 @@ const FIGURES = {
   "param-golf": { Draw: ParamGolf, kind: "Real data", caption: "Every finished run from the project's run log. One more scored 3.60 bits per byte and sits off the chart." },
   spgd: { Draw: Spgd, kind: "Real data", caption: "CIFAR-10 test accuracy for the same three seeds, random selection against steepest selection." },
   "driver-verif": { Draw: Driver, kind: "Sketch", caption: "A sketch of the task. The 0.8861 is the real test accuracy on drivers the model never saw." },
-  manava: { Draw: Manava, kind: "How it works", caption: "Agents write the validation documents; a computer-use agent runs the tests." },
-  wildfire: { Draw: Wildfire, kind: "Sketch", caption: "A sketch of the method. The real outputs are burn-probability, flame-length, and fireline-intensity maps." },
+  manava: { Draw: Manava, kind: "How it works", caption: "Agents write the validation documents; computer-use agents run the tests." },
   cats: { Draw: Cats, kind: "Sketch", caption: "A sketch of the method: several sensors, one flagged window." },
   sentiment: { Draw: Sentiment, kind: "Sketch", caption: "A sketch of the method. The 2.6% average daily return is from the backtest." },
 };
@@ -222,6 +209,8 @@ function prepare(svg) {
     el.dataset.draw = traced ? "line" : "fade";
   });
 }
+
+export const hasRealData = (slug) => FIGURES[slug]?.kind === "Real data";
 
 export function Figure({ slug, compact = false, instant = false }) {
   const figure = FIGURES[slug];
