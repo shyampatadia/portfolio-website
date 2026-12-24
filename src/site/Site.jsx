@@ -37,6 +37,8 @@ const navGroups = [
 const sections = navGroups.flatMap((group) => group.items);
 const navIcons = { About: UserRound, Projects: Layers3, Experience: BriefcaseBusiness, Education: GraduationCap, Skills: Code2, Credentials: Award, Writing: NotebookText, Reading: BookOpen };
 const collections = { projects: workContent };
+// Small pictures for the row of projects, one per slug, taken from each project's sand scene.
+const picks = import.meta.glob("./assets/picks/*.webp", { eager: true, import: "default" });
 const logos = { xlm: xlmLogo, wpi: wpiLogo, nmims: nmimsLogo };
 const [github, linkedin] = heroContent.socialLinks;
 const email = heroContent.emailHref.replace("mailto:", "");
@@ -242,7 +244,7 @@ function Collection({ kind, selected, onSelect, morph, onTool }) {
   const openFigure = reportFigures[item.slug]?.find((fig) => fig.label === figureOpen);
   return <>
     <motion.div className="work-head" {...enter(.2)}><Title description="Things I’ve built and questions I’ve tried to answer, at work, in class and on my own.">Projects</Title></motion.div>
-    <motion.nav ref={strip} className="item-index" aria-label="Choose a project" {...enter(.26)}>{items.map((entry, i) => <button key={entry.slug} type="button" aria-pressed={selected === i} onClick={() => onSelect(i)}>{entry.story.tab || entry.shortName}</button>)}</motion.nav>
+    <motion.nav ref={strip} className="item-index" aria-label="Choose a project" {...enter(.26)}>{items.map((entry, i) => <button key={entry.slug} type="button" aria-pressed={selected === i} onClick={() => onSelect(i)}><span className="pick">{picks[`./assets/picks/${entry.slug}.webp`] && <img src={picks[`./assets/picks/${entry.slug}.webp`]} alt="" width="224" height="126" />}</span>{entry.story.tab || entry.shortName}</button>)}</motion.nav>
     <div ref={stageRef}><WorkSand items={items} position={selected} onStep={onSelect} fallback={<Figure slug={item.slug} compact />} /></div>
     <div className="item-stage"><AnimatePresence mode="wait" initial={false} custom={direction}>
     <motion.article className="item-detail" key={item.slug} custom={direction} variants={panel} initial={morphing ? false : "enter"} animate="center" exit="exit">
