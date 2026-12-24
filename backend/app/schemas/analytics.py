@@ -71,6 +71,53 @@ class OverallStats(BaseModel):
     top_pages: list[PageViewStats]
     top_blog_posts: list[BlogPostAnalytics]
     tab_stats: Optional[list[TabViewStats]] = None
+    left_out: dict[str, dict[str, int]] = {}
+    since: Optional[datetime] = None
+
+
+class PublicVisitors(BaseModel):
+    """The count shown on the site"""
+    visitors: int
+    since: Optional[datetime] = None
+
+
+class Visit(BaseModel):
+    """One sitting: everything a person did without a 30 minute break"""
+    at: datetime
+    source: Optional[str] = None
+    sections: list[str] = []
+    posts: list[str] = []
+    projects: list[str] = []
+    resume: Optional[str] = None  # view or download
+
+
+class Person(BaseModel):
+    id: str
+    ids: list[str]  # every browser id counted as this person
+    country: Optional[str] = None
+    city: Optional[str] = None
+    device_type: Optional[str] = None
+    os: Optional[str] = None
+    browser: Optional[str] = None
+    visits: list[Visit]  # oldest first
+
+
+class ResumeOpen(BaseModel):
+    at: datetime
+    action: str
+    person: str
+
+
+class People(BaseModel):
+    """What the admin's Overview and Visitors screens are made from"""
+    people: list[Person]  # most recently seen first
+    resume: list[ResumeOpen]
+    left_out: dict[str, dict[str, int]]
+
+
+class OwnerMark(BaseModel):
+    """A browser that belongs to the site's owner"""
+    visitor_id: str = Field(..., min_length=3, max_length=100)
 
 
 class RecentActivity(BaseModel):
@@ -78,6 +125,7 @@ class RecentActivity(BaseModel):
     page_path: str
     page_title: Optional[str] = None
     visitor_id: str
+    left_out: Optional[str] = None
     ip_address: Optional[str] = None
     device_type: Optional[str] = None
     os: Optional[str] = None

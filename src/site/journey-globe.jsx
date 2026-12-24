@@ -125,9 +125,14 @@ export function JourneyGlobe({ progress, className = "" }) {
       // the land: depth rings offshore, the coast, then rings rising inland, each a step darker
       ctx.beginPath(); for (const level of world.offshore) for (const v of level) contour(v);
       ctx.strokeStyle = colors.off; ctx.stroke();
+      // each level casts a small shadow on the one below, so the land stands up in layers
+      const raise = (loops, dy) => { ctx.save(); ctx.translate(dy * .5, dy); ctx.beginPath(); for (const v of loops) shape(v); ctx.fillStyle = "rgba(6,32,22,.17)"; ctx.fill("evenodd"); ctx.restore(); };
+      raise(world.coast, 5);
       ctx.beginPath(); for (const v of world.coast) shape(v);
+      ctx.fillStyle = colors.face; ctx.fill("evenodd");
       ctx.fillStyle = colors.land; ctx.fill("evenodd");
       for (const level of world.inland) {
+        raise(level, 2.5);
         ctx.beginPath(); for (const v of level) shape(v);
         ctx.fillStyle = colors.rise; ctx.fill("evenodd");
         ctx.beginPath(); for (const v of level) contour(v);
@@ -136,6 +141,10 @@ export function JourneyGlobe({ progress, className = "" }) {
       ctx.beginPath(); for (const v of world.coast) contour(v);
       ctx.lineWidth = 1.2; ctx.strokeStyle = colors.shore; ctx.stroke();
       ctx.lineWidth = 1;
+      // light from the upper left, falling away toward the far edge
+      const dusk = ctx.createRadialGradient(cx - radius * .38, cy - radius * .45, radius * .55, cx - radius * .12, cy - radius * .14, radius * 1.2);
+      dusk.addColorStop(0, "rgba(6,32,22,0)"); dusk.addColorStop(1, "rgba(6,32,22,.36)");
+      ctx.fillStyle = dusk; ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
       ctx.restore();
       ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2);
       ctx.lineWidth = 1.2; ctx.strokeStyle = colors.rim; ctx.stroke();

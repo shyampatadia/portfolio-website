@@ -76,7 +76,7 @@ async def create_book(
     """
     Create a new book (authenticated users only)
     """
-    response = supabase_admin.table("books").insert(book.model_dump()).execute()
+    response = supabase_admin.table("books").insert(book.model_dump(mode="json")).execute()
 
     if not response.data:
         raise HTTPException(status_code=400, detail="Failed to create book")
@@ -93,7 +93,7 @@ async def update_book(
     """
     Update a book (authenticated users only)
     """
-    update_data = book.model_dump(exclude_unset=True)
+    update_data = book.model_dump(mode="json", exclude_unset=True)
 
     response = supabase_admin.table("books").update(update_data).eq("id", book_id).execute()
 

@@ -498,6 +498,7 @@
 
           // Track resume view
           if (window.analytics) {
+            window.analytics.trackPageView(); // so someone who only opens the resume counts as a visitor
             window.analytics.trackResumeView();
           }
         } catch (error) {

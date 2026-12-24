@@ -15,6 +15,7 @@ class BookBase(BaseModel):
     review: Optional[str] = None
     tags: List[str] = []
     cover_image_url: Optional[str] = None
+    date_finished: Optional[date] = None
     visible: bool = True
 
 
@@ -31,12 +32,12 @@ class BookUpdate(BaseModel):
     review: Optional[str] = None
     tags: Optional[List[str]] = None
     cover_image_url: Optional[str] = None
+    date_finished: Optional[date] = None
     visible: Optional[bool] = None
 
 
 class BookResponse(BookBase):
     id: str
-    date_finished: Optional[date] = None
     created_at: str
     updated_at: str
 

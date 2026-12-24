@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import {
   Activity,
   BookOpen,
@@ -14,7 +14,9 @@ import {
   Users,
 } from "lucide-react";
 
-import { AUTH_EXPIRED_EVENT, clearToken, getToken } from "@/admin/lib/api";
+import { AUTH_EXPIRED_EVENT, clearToken, getToken, markOwner } from "@/admin/lib/api";
+import { getVisitorId } from "@/utils/analytics";
+import { isLocalCopy, isOwner, setOwner } from "@/utils/visits";
 import { CommandPalette } from "@/admin/components/CommandPalette";
 import { ToastStack } from "@/admin/components/ui";
 import { Clarity } from "@/admin/screens/Clarity";
@@ -26,13 +28,13 @@ import { Visitors } from "@/admin/screens/Visitors";
 import { Writing } from "@/admin/screens/Writing";
 import { Trading } from "@/admin/screens/Trading";
 import { useHashRoute, useTheme, useToasts } from "@/admin/lib/useAdmin";
-import { clockTime } from "@/admin/lib/format";
+import { forgetTraffic } from "@/admin/lib/traffic";
 import { withBase } from "@/utils/paths";
 
 const SCREENS = [
-  { id: "overview", label: "Overview", icon: Gauge, title: "Overview", source: "live" },
+  { id: "overview", label: "Overview", icon: Gauge, title: "Overview", source: null },
+  { id: "visitors", label: "Visitors", icon: Users, title: "Visitors", source: null },
   { id: "clarity", label: "Clarity", icon: MousePointerClick, title: "Clarity", source: "snapshot" },
-  { id: "visitors", label: "Visitors", icon: Users, title: "Visitors", source: "live" },
   { id: "writing", label: "Writing", icon: NotebookPen, title: "Writing", source: null },
   { id: "reading", label: "Reading", icon: BookOpen, title: "Bookshelf", source: null },
   { id: "trading", label: "Trading", icon: TrendingUp, title: "Trading", source: null },
@@ -66,8 +68,19 @@ export function AdminApp() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // Whoever signs in here is me, so this browser stops counting as a visitor, past visits too. The
+  // live admin shares its storage with the site, which is what makes that work.
+  useEffect(() => {
+    if (!authed || isLocalCopy() || isOwner()) return;
+    markOwner(getVisitorId()).then(() => setOwner(true)).catch(() => {});
+  }, [authed]);
+
+  // Every screen starts at its top (a screen may then scroll to something it was asked to open)
+  useLayoutEffect(() => { window.scrollTo(0, 0); }, [route.screen, route.param]);
+
   const signOut = useCallback(() => {
     clearToken();
+    forgetTraffic();
     setAuthed(false);
     setExpiredNotice(null);
   }, []);
@@ -193,9 +206,6 @@ export function AdminApp() {
         {!editingPost && (
           <header className="admin-topbar">
             <h1>{active.title}</h1>
-            {active.source === "live" && (
-              <span className="chip chip-live">Live · read {clockTime()}</span>
-            )}
             {active.source === "snapshot" && <span className="chip">Snapshot</span>}
             <div className="admin-topbar-actions">
               {active.id === "writing" && (
@@ -211,9 +221,9 @@ export function AdminApp() {
           </header>
         )}
 
-        {active.id === "overview" && <Overview onOpenVisitors={() => navigate("visitors")} />}
+        {active.id === "overview" && <Overview navigate={navigate} />}
         {active.id === "clarity" && <Clarity />}
-        {active.id === "visitors" && <Visitors />}
+        {active.id === "visitors" && <Visitors key={route.param} toast={push} openId={route.param} />}
         {active.id === "writing" &&
           (editingPost ? (
             <PostEditor
@@ -228,7 +238,7 @@ export function AdminApp() {
               onEdit={(postId) => navigate("writing", postId || "new")}
             />
           ))}
-        {active.id === "reading" && <Reading toast={push} />}
+        {active.id === "reading" && <Reading key={route.param} toast={push} openId={route.param} />}
         {active.id === "trading" && <Trading toast={push} />}
       </main>
 

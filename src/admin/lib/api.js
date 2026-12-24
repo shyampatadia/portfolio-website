@@ -136,14 +136,14 @@ export function commitTradingImport(file, hash) {
 
 /* ---------- analytics (live from Supabase) ---------- */
 
-export const getOverallStats = (signal) => send("/analytics/stats/overall", { signal });
-export const getRecentActivity = (limit = 60, signal) =>
-  send(`/analytics/activity/recent?limit=${limit}`, { signal });
-export const getTabStats = (signal) => send("/analytics/stats/tabs", { signal });
-export const getResumeStats = (signal) => send("/analytics/stats/resume", { signal });
+// Everyone who counts, with their visits. `fresh` skips the server's one-minute cache.
+export const getPeople = (fresh, signal) =>
+  send(`/analytics/people${fresh ? "?fresh=true" : ""}`, { signal });
+export const getLeftOut = (limit, signal) =>
+  send(`/analytics/activity/recent?left_out=true&limit=${limit}`, { signal });
+export const markOwner = (id) => send("/analytics/owner", { method: "POST", body: { visitor_id: id } });
+export const unmarkOwner = (id) => send(`/analytics/owner/${encodeURIComponent(id)}`, { method: "DELETE" });
 export const getAllBlogAnalytics = (signal) => send("/analytics/blogs/all", { signal });
-export const getDailyStats = (days = 14, signal) =>
-  send(`/analytics/stats/daily?days=${days}`, { signal });
 
 /* ---------- clarity (snapshotted, backend-proxied) ---------- */
 

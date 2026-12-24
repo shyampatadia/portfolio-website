@@ -5,7 +5,6 @@ export const heroContent = {
   role: "AI engineer and data scientist",
   place: "Worcester, MA",
   timeZone: "America/New_York", // for the local time pinned in the footer
-  intro: "I studied applied statistics for my bachelor's, then spent four years at xLM Continuous Validation. I started out writing test automation and ended up tech lead on Manava, an AI platform that writes the validation documents and runs the tests pharma teams used to do by hand. Now I'm doing a master's in data science at WPI and working at its wildfire research center.",
   portrait: "portrait-shyam-patadia.jpg",
   resumeHref: "resume.html",
   emailHref: "mailto:shyampatadia22@gmail.com",
@@ -16,15 +15,18 @@ export const heroContent = {
 };
 
 export const aboutContent = {
-  story: [
-    "At xLM, building Manava was only half the job. The other half was working out what to build: taking requests from product, QA, regulatory, and leadership, turning them into a roadmap, and running demos for clients before they bought.",
-    "Manava runs on-prem at four client manufacturing sites. We weren't on-site, but we worked with each client to roll out the QMS across their organization, and xLM uses it for its own 21 CFR Part 11 validation.",
+  // The landing: [word] acts out what it means (each needs a case in living-words.jsx); {key} is the
+  // name, a logo or the book's cover.
+  // Plain facts. The last line is the last book read; a new one needs its cover too (`book` in Site.jsx).
+  // At the user's request the wildfire assistantship is not mentioned here; it stays on Experience.
+  hello: [
+    "Hi, I’m {name}",
+    "After my bachelor’s in statistics, I joined {xlm} to [validate] software that pharma companies use. A couple of years in, I was leading the work on [computer-use agents] that could run the tests themselves.",
+    "Half of that job was engineering: the agents, the backend, and the interface. The other half was forward-deployed: finding out what clients needed, and getting it running at four of their sites. Now I’m at {wpi} for my master’s in data science.",
+    "The last book I read was {book} [Infinity] by Ian Stewart.",
   ],
-  quickFacts: [
-    { label: "Based in", value: "Worcester, MA" },
-    { label: "Studied", value: "Bachelor's in applied statistics, master's in data science at WPI" },
-    { label: "Languages", value: "English, Hindi, Gujarati" },
-  ],
+  // The way on from the landing: `[words](section)` opens that section.
+  more: "If you’d like to look around, here are my [projects](projects), my [experience](experience) and [education](education), the [skills](skills) I use, and the [books](reading) I’ve read.",
   // The work that is not a tool, shown as the last card on the Skills page.
   beyondTools: [
     {
@@ -43,73 +45,78 @@ export const aboutContent = {
   ],
 };
 
+// Experience is one sentence, oldest job first. Each role's `story` is its clause: `before` and
+// `after` go round a small drawing. In `did`, `key` is the phrase set in bold and must appear in
+// `text` word for word. `uses` lists data and tools that aren't skills, so they get no trail.
+// The drawings and icons are matched to a role by its `start` in experience-story.jsx.
 export const experienceContent = [
-  {
-    org: "WPI Wildfire Interdisciplinary Research Center",
-    logo: "wpi",
-    meta: "Worcester, Massachusetts",
-    roles: [
-      {
-        title: "Graduate Research Assistant",
-        start: "2026-03",
-        end: null,
-        range: "Mar 2026 to now",
-        summary: "I build the data pipelines behind Monte Carlo wildfire simulations and turn what they produce into risk maps.",
-        achievements: [
-          "Combine four public geospatial sources (LANDFIRE fuels and topography, GridMet weather, HRRR wind fields, Overture Maps buildings) into inputs for fire simulations in FARSITE.",
-          "Turn the simulation outputs into burn-probability, flame-length, and fireline-intensity maps, checked against historical California fire perimeters.",
-        ],
-        technologies: [],
-        figure: { slug: "wildfire", label: "Monte Carlo wildfire simulation" },
-      },
-    ],
-  },
   {
     org: "xLM Continuous Validation",
     logo: "xlm",
-    meta: "Jacksonville, Florida · 2021 to 2025",
     roles: [
       {
-        title: "Lead Software Engineer, AI/ML (Tech Lead)",
-        start: "2023-11",
-        end: "2025-07",
-        range: "Nov 2023 to Jul 2025",
-        summary:
-          "Tech lead and architect on Manava, from its first version to v2.0.0. Half of it was building; the other half was working out what to build with the people who would use it.",
-        achievements: [
-          "Took requests from product, QA, regulatory, and leadership, turned them into the roadmap, and ran the pre-sales demos for clients.",
-          "Manava runs on-prem at four client manufacturing sites. We worked with each client remotely to roll out the QMS across their organization.",
-          "Built LangGraph and CrewAI agents that write and update URS documents, define test strategies, and draft IQ/OQ/PQ reports, plus a computer-use agent that runs the tests on Azure Container Apps and Selenium Grid infrastructure I designed.",
-          "Worked across the stack: the customer-facing UI, FastAPI services, PostgreSQL and MongoDB, and GPU inference with PyTorch and vLLM, shipped through Azure DevOps CI/CD with Docker and Kubernetes.",
-          "Worked on cutting build times for the Manava and xLMCore packages, and wrote the team's SOPs for AI-tool use, version control, releases, and validation practice.",
+        title: "SDET I",
+        start: "2021-07",
+        end: "2022-08",
+        range: "Jul 2021 to Aug 2022",
+        story: { when: "2021", before: "I started out", after: "testing software," },
+        summary: "Automated validation testing for enterprise applications, in industries where every check has to be done and written down.",
+        did: [
+          { title: "The apps", text: "Automated validation for Veeva, Sage, and Rhythm with Selenium, Appium, and Postman.", key: "Veeva, Sage, and Rhythm" },
+          { title: "The reports", text: "Built Power BI reports so test runs were visible as they happened.", key: "visible as they happened" },
         ],
-        technologies: ["LLMs & VLMs", "LangGraph", "CrewAI", "FastAPI", "PostgreSQL", "MongoDB", "PyTorch", "vLLM", "Azure", "Selenium", "Docker", "Kubernetes", "Azure DevOps", "CI/CD Pipelines"],
-        link: { section: "projects", slug: "manava", label: "See Manava" },
+        technologies: ["Selenium", "Appium", "Postman", "SpecFlow", "Power BI", "C#/.NET"],
       },
       {
         title: "SDET II",
         start: "2022-09",
         end: "2023-10",
         range: "Sep 2022 to Oct 2023",
-        summary: "Sole maintainer of xLMCore, the C# SDK engineers across the company used to build client validation libraries before Manava.",
-        achievements: [
-          "xLMCore wrapped Selenium, Appium, and WinAppDriver, ran the test execution, and generated the IQ/OQ/PQ and test reports. I published every release from v0.0.4 to v4.0.0 through Azure Artifacts.",
-          "Connected Jira and Azure DevOps so test runs were tracked and traceable in one place.",
-          "Built test automation frameworks with Selenium, Playwright, and SpecFlow, plus API tests that ran in CI.",
+        story: { when: "2022", before: "then looked after", after: "the toolkit other engineers built on," },
+        summary: "I was the only maintainer of xLMCore, the C# toolkit that engineers across the company used to build client testing libraries before Manava.",
+        did: [
+          { title: "xLMCore", text: "xLMCore wrapped Selenium, Appium, and WinAppDriver, ran the test execution, and generated the IQ/OQ/PQ and test reports. I published every release from v0.0.4 to v4.0.0 through Azure Artifacts.", key: "every release from v0.0.4 to v4.0.0" },
+          { title: "Keeping track", text: "Connected Jira and Azure DevOps so test runs were tracked and traceable in one place.", key: "tracked and traceable in one place" },
+          { title: "Test frameworks", text: "Built test automation frameworks with Selenium, Playwright, and SpecFlow, plus API tests that ran in CI.", key: "API tests that ran in CI" },
         ],
         technologies: ["C#/.NET", "Selenium", "Appium", "WinAppDriver", "Playwright", "SpecFlow", "Azure DevOps", "Jira", "CI/CD Pipelines"],
       },
       {
-        title: "SDET I",
-        start: "2021-07",
-        end: "2022-08",
-        range: "Jul 2021 to Aug 2022",
-        summary: "Automated validation testing for enterprise applications in regulated environments.",
-        achievements: [
-          "Automated validation for Veeva, Sage, and Rhythm with Selenium, Appium, and Postman.",
-          "Built Power BI reports so test runs were visible as they happened.",
+        title: "Lead Software Engineer, AI/ML (Tech Lead)",
+        start: "2023-11",
+        end: "2025-07",
+        range: "Nov 2023 to Jul 2025",
+        story: { when: "2023", before: "then led the build of", after: "computer-use agents that test software," },
+        summary: "Tech lead and architect on Manava, from its first version to v2.0.0. Its computer-use agents work through an application the way a tester would. Half my job was building it. The other half was working out what to build with the people who would use it.",
+        did: [
+          { title: "Computer-use agents", text: "Built computer-use agents that run the tests on Azure Container Apps and Selenium Grid infrastructure I designed, plus LangGraph and CrewAI agents that write and update URS documents, define test strategies, and draft IQ/OQ/PQ reports.", key: "computer-use agents that run the tests" },
+          { title: "Rolling it out", text: "Manava runs on-prem at four client manufacturing sites. We worked with each client remotely to roll out the QMS across their organization.", key: "four client manufacturing sites" },
+          { title: "Roadmap and demos", text: "Took requests from product, QA, regulatory, and leadership, turned them into the roadmap, and ran the pre-sales demos for clients.", key: "turned them into the roadmap" },
+          { title: "The rest of the stack", text: "Worked across the stack: the customer-facing UI, FastAPI services, PostgreSQL and MongoDB, and GPU inference with PyTorch and vLLM, shipped through Azure DevOps CI/CD with Docker and Kubernetes.", key: "Worked across the stack" },
+          { title: "How the team worked", text: "Worked on cutting build times for the Manava and xLMCore packages, and wrote the team's SOPs for AI-tool use, version control, releases, and validation practice.", key: "wrote the team's SOPs" },
         ],
-        technologies: ["Selenium", "Appium", "Postman", "SpecFlow", "Power BI", "C#/.NET"],
+        technologies: ["LLMs & VLMs", "LangGraph", "CrewAI", "FastAPI", "PostgreSQL", "MongoDB", "PyTorch", "vLLM", "Azure", "Selenium", "Docker", "Kubernetes", "Azure DevOps", "CI/CD Pipelines"],
+        link: { section: "projects", slug: "manava", label: "See Manava" },
+      },
+    ],
+  },
+  {
+    org: "WPI Wildfire Interdisciplinary Research Center",
+    logo: "wpi",
+    roles: [
+      {
+        title: "Graduate Research Assistant",
+        start: "2026-03",
+        end: null,
+        range: "Mar 2026 to now",
+        story: { when: "Now", before: "and now I help map", after: "where wildfires are likely to burn." },
+        summary: "Nobody can say exactly where a wildfire will go, so you simulate it many times and see what burns most often. I build the data pipelines that feed those simulations, and turn the results into risk maps.",
+        did: [
+          { title: "Getting the data ready", text: "Combine four public geospatial sources (LANDFIRE fuels and topography, GridMet weather, HRRR wind fields, Overture Maps buildings) into inputs for fire simulations in FARSITE.", key: "four public geospatial sources" },
+          { title: "Making the maps", text: "Turn the simulation outputs into burn-probability, flame-length, and fireline-intensity maps, checked against historical California fire perimeters.", key: "checked against historical California fire perimeters" },
+        ],
+        technologies: [],
+        uses: ["LANDFIRE", "GridMet", "HRRR", "Overture Maps", "FARSITE"],
       },
     ],
   },
@@ -126,9 +133,24 @@ export const educationContent = [
     range: "Aug 2025 to May 2027 (expected)",
     score: "GPA 4.00 / 4.00",
     notes: ["Graduate research assistant at the Wildfire Interdisciplinary Research Center since March 2026."],
-    fromClass: [
-      { section: "research", slug: "spgd", text: "SPGD, an optimizer study run on WPI's Turing cluster" },
-      { section: "projects", slug: "driver-verif", text: "Driver verification, first on the class leaderboard" },
+    // Class names and codes are from the WPI transcript. `scene` names a drawing in class-scenes.js,
+    // `built` lists the projects that came out of the class.
+    terms: [
+      { name: "Fall 2025", classes: [
+        { code: "DS 502", name: "Statistical Methods for Machine Learning", scene: "groups", note: "Finding groups nobody labelled. Move over the points to drag a centre and the groups change.", built: ["olist"], builtLabel: "My project" },
+        { code: "DS 501", name: "Introduction to Data Science", scene: "fit", note: "One odd point can pull the whole line. Move it around." },
+        { code: "MIS 587", name: "Business Applications in Machine Learning", scene: "payoff", note: "Contacting more customers pays, up to a point." },
+      ] },
+      { name: "Spring 2026", classes: [
+        { code: "DS 504", name: "Big Data Analytics", scene: "sample", note: "Count a small part, estimate the whole. Move the lens and each guess lands on the scale.", built: ["github-estimator", "driver-verif", "param-golf"], builtLabel: "My three projects" },
+        { code: "MA 551", name: "Computational Statistics", scene: "descend", note: "Both balls want the lowest point. The orange one stops to look around. Click to drop them.", built: ["spgd"], builtLabel: "My final project" },
+        { code: "DS 503", name: "Big Data Management", scene: "split", note: "Split the same work over more machines and it finishes sooner." },
+      ] },
+      { name: "Fall 2026", classes: [
+        { code: "DS 554", name: "Natural Language Processing", scene: "attend", note: "What does “it” mean? Each word looks at the others to find out." },
+        { code: "DS 553", name: "Machine Learning Development and Operations", scene: "drift", note: "The world changes and a model goes stale. Click to retrain it." },
+        { code: "CS 555", name: "Responsible Artificial Intelligence", scene: "cutoff", note: "One cutoff, two groups, different outcomes. Move the line." },
+      ] },
     ],
   },
   {
@@ -144,6 +166,10 @@ export const educationContent = [
       "Statistics, data analysis, programming, and applied math, mostly in R and Python, with some C.",
     ],
     courses: ["Data Science", "Time Series Analysis", "Financial Risk Modeling", "Multivariate Statistics"],
+    built: ["sentiment"],
+    builtLabel: "Final year project, 2021",
+    scene: "forecast",
+    sceneNote: "A time series. The further ahead you look, the less you can be sure of. Move to change where today is.",
   },
 ];
 
@@ -198,6 +224,7 @@ export const researchContent = [
     summary: "Stratified random-sampling estimator for GitHub's full 261.7M-ID account space, using async API collection across 7 strata and bootstrap percentile confidence intervals. Published with code and a live dashboard.",
     metrics: [{ value: "214.1M", label: "Estimated accounts" }],
     achievements: [
+      "Found the newest account ID with an exponential scan followed by a binary search, in about a dozen API calls.",
       "Sampled 16K IDs across 7 strata and checked them against 8K IDs queried exhaustively.",
       "Estimated 214.1M valid accounts (95% CI 212.5M to 215.7M) from 0.009% of the ID space.",
     ],
@@ -215,14 +242,14 @@ export const projectsContent = [
     shortName: "Manava",
     title: "Manava: AI for pharma validation",
     category: "AI platform at xLM",
-    summary: "An AI platform that does the manual documentation and testing work in pharma software validation. I was tech lead and architect from the first version to v2.0.0. It runs on-prem at four client manufacturing sites and inside xLM for its own 21 CFR Part 11 validation.",
+    summary: "An AI platform for pharma software validation: computer-use agents run the tests, and other agents write the documents. I was tech lead and architect from the first version to v2.0.0. It runs on-prem at four client manufacturing sites and inside xLM for its own 21 CFR Part 11 validation.",
     metrics: [
       { value: "4", label: "client manufacturing sites" },
       { value: "v2.0.0", label: "from the first version" },
     ],
     achievements: [
       "LangGraph and CrewAI agents write and update URS documents, define test strategies, and draft IQ/OQ/PQ reports.",
-      "A computer-use agent executes the tests on Azure Container Apps and Selenium Grid infrastructure I designed.",
+      "Computer-use agents run the tests on Azure Container Apps and Selenium Grid infrastructure I designed.",
       "I built across the stack: the customer-facing UI, FastAPI services, PostgreSQL and MongoDB, and GPU inference with vLLM.",
     ],
     technologies: [
@@ -309,14 +336,8 @@ export const projectsContent = [
 ];
 
 // The home page shows one current thing from each side.
-export const featuredWork = [
-  { section: "projects", slug: "manava" },
-  { section: "projects", slug: "driver-verif" },
-  { section: "research", slug: "param-golf" },
-];
-
 export const credentialsContent = {
-  intro: "Certifications in cloud fundamentals, Scrum, and software development process.",
+  intro: "Three certificates, newest first.",
   certifications: [
     {
       title: "Microsoft Azure Fundamentals (AZ-900)",
@@ -330,7 +351,7 @@ export const credentialsContent = {
     {
       title: "Certified Scrum Developer",
       issuer: "Scrum Alliance",
-      domain: "scrumalliance.org",
+      domain: "scrumalliance.org", solid: true,
       issued: "Aug 2022",
       validity: "Valid for 2 years",
       summary: "Scrum from the developer's side, including test-driven development and continuous integration.",
@@ -339,7 +360,7 @@ export const credentialsContent = {
     {
       title: "Software Development Processes",
       issuer: "Coursera",
-      domain: "coursera.org",
+      domain: "coursera.org", solid: true,
       issued: "2021",
       validity: "No expiration",
       summary: "Software development lifecycles and process models.",
@@ -364,3 +385,52 @@ export const skillColumns = [
     { title: "Machine learning", skills: ["PyTorch", "Scikit-learn", "Pandas", "PySpark", "BERT / NLP"] },
   ],
 ];
+
+// Projects page: the plain-language story of each piece of work, told a step at a time on the
+// sand stage (`tab` is a shorter name for the row of project names). Every step needs a matching scene in work-scenes.js. Facts come from the reports
+// and code in the public repos; keep limits (three runs, a backtest) next to the results.
+export const workStories = {
+  manava: { kind: "At work, xLM", title: "Manava, AI for pharma paperwork", steps: [
+    { name: "The problem", text: "Before a drug maker can use new software, someone has to prove that it works, in writing. That means requirements, test plans and test reports, mostly done by hand." },
+    { name: "What we built", text: "AI agents draft those documents. Computer-use agents open the software and work through the tests on screen, the way a person would." },
+    { name: "Where it runs", text: "At four client manufacturing sites, on their own servers, and inside xLM. I was tech lead and architect from the first version to v2.0.0." },
+  ] },
+  "github-estimator": { kind: "For Big Data Analytics, WPI", tab: "GitHub estimate", title: "How many people are on GitHub?", steps: [
+    { name: "The question", text: "Every new GitHub account gets the next number in line, and the count is now past 260 million. But plenty of those numbers lead nowhere, because the account was deleted or suspended." },
+    { name: "Finding the edge", text: "First I need the newest number, so I use binary search. Jump ahead in bigger and bigger steps until a number doesn’t exist, then keep halving the gap. It takes about a dozen tries, not one check per number." },
+    { name: "Taking a sample", text: "Checking every number would take far too long. I split them into seven ranges and checked 16,000 picked at random. At this scale that’s fewer than the five orange grains." },
+    { name: "The answer", text: "About 214 million real accounts, give or take 1.6 million. To test the method, I also checked it against 8,000 numbers I had looked up one by one." },
+  ] },
+  spgd: { kind: "Final project for Computational Statistics, WPI", tab: "SPGD", title: "Getting a model unstuck", steps: [
+    { name: "The problem", text: "Training a model is a bit like rolling a ball downhill in fog. It can settle in a small dip and never reach the deep valley further on." },
+    { name: "The idea", text: "SPGD, from a 2024 paper by Vahedi and Ilies, stops now and then, tries a few random spots nearby and moves to the best one. I built it in PyTorch to see if it helps on real models. Tap the surface to drop both balls again." },
+    { name: "What I found", text: "On an image task it beat a version that picks its spot at random, in all three runs, by 3.8 points on average. Three runs is a small test, but it suggests the choosing matters, not just the shaking." },
+  ] },
+  "param-golf": { kind: "For Big Data Analytics, WPI", title: "A language model in 16 MB", steps: [
+    { name: "The challenge", text: "OpenAI’s Parameter Golf asks for the best language model you can fit in 16 MB. Every layer you add has to earn its space." },
+    { name: "What I tried", text: "46 training runs, mostly changing one thing at a time: how numbers are stored, how word order is tracked, which optimizer does the training. Each ball is a run, and closer to the hole is better." },
+    { name: "What worked", text: "Storing numbers in 8 bits kept the quality. Going down to 6 or 4 bits lost more than the extra room gained. My best run under the limit scored 1.2147, slightly better than the challenge’s 1.2244 reference." },
+  ] },
+  "driver-verif": { kind: "For Big Data Analytics, WPI", title: "Same driver, or someone else?", steps: [
+    { name: "The question", text: "Here are two taxi trips. Did the same person drive both? This was a course project with real GPS data from Shenzhen. The town here is made up." },
+    { name: "How it learns", text: "It’s tested on drivers it has never seen, so memorising people won’t help. It learned from 150,000 pairs of trips to place similar driving close together, using things like speed, time of day and area." },
+    { name: "How it did", text: "It gets about 89 out of every 100 pairs right, on 100 drivers it had never seen before." },
+  ] },
+  olist: { kind: "For Statistical Methods for Machine Learning, WPI", tab: "Customer groups", title: "Who shops at an online store?", steps: [
+    { name: "The question", text: "Olist is a Brazilian online marketplace. This data has 74,680 of its customers, and every grain here is one of them. Are there natural groups hiding in it?" },
+    { name: "Finding groups", text: "I described each customer with 7 numbers about how they shop, such as how recently, how often and how much, and let the computer sort them. Six groups came out. They’re drawn the same size here." },
+    { name: "What stood out", text: "85% bought once and never came back. The small group that did return spent far more." },
+  ] },
+  cats: { kind: "Project", title: "Spotting trouble in sensor data", steps: [
+    { name: "The question", text: "Industrial machines send out many readings at once, and most of the time they just hum along. How do you notice the moment something goes wrong?" },
+    { name: "What I built", text: "I tried three kinds of model, XGBoost, LSTMs and autoencoders, and combined the strongest signals to flag the odd stretch." },
+    { name: "Using it", text: "It runs behind a small Flask service, so new readings can be checked as they arrive. The waves here are an illustration, not the real data." },
+  ] },
+  sentiment: { kind: "Final year project for my bachelor’s, 2021", title: "Does the news move prices?", steps: [
+    { name: "The idea", text: "Prices react to news, and there’s more of it than anyone can read. Could a program read the headlines and pick out the ones that matter?" },
+    { name: "How it works", text: "It collects financial headlines, a language model (BERT) scores the mood of each one, and that’s combined with price signals to suggest a trade. The price line here is made up." },
+    { name: "How far to trust it", text: "On past prices it averaged 2.6% a day. That’s a backtest, not real trading, so treat it as an experiment and not as advice." },
+  ] },
+};
+const bySlug = Object.fromEntries([...projectsContent, ...researchContent].map((item) => [item.slug, item]));
+export const workContent = Object.keys(workStories).map((slug) => ({ ...bySlug[slug], story: workStories[slug] }));
